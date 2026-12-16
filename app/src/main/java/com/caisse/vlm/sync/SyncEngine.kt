@@ -10,6 +10,8 @@ import com.caisse.vlm.data.Movement
 import com.caisse.vlm.data.MovementType
 import com.caisse.vlm.data.OutboxEntry
 import com.caisse.vlm.data.SettingsStore
+import com.caisse.vlm.data.SimulationSheet
+import com.caisse.vlm.data.SimulationStore
 import com.caisse.vlm.i18n.L10n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +33,10 @@ object SyncTables {
     const val CLASSIFICATIONS = "classifications"
     const val EVENTS = "activites"
     const val MOVEMENTS = "mouvements"
+    /** Simulations of activities: shared, but never part of the cash book. */
+    const val SIMULATIONS = "simulations"
+    /** Each planned income and expense of a simulation, synced one by one. */
+    const val SIMULATION_LINES = "simulation_lignes"
 
     const val UPSERT = "upsert"
     const val DELETE = "delete"
@@ -42,10 +48,13 @@ data class SyncStatus(
     val lastError: String? = null,
     /** Last attempt without a connection: changes stay queued until internet is back. */
     val offline: Boolean = false,
+    /** The sheet's script predates the simulations: they are not shared until Code.gs is updated. */
+    val outdatedScript: Boolean = false,
 )
 
 sealed interface SyncResult {
-    data class Success(val sent: Int, val received: Int) : SyncResult
+    /** [outdatedScript]: the sheet's script does not know the simulations yet (they stay queued). */
+    data class Success(val sent: Int, val received: Int, val outdatedScript: Boolean = false) : SyncResult
     data object NotConfigured : SyncResult
     data class Failure(val message: String) : SyncResult
 }
@@ -59,6 +68,7 @@ sealed interface SyncResult {
 class SyncEngine(
     private val db: AppDatabase,
     private val settings: SettingsStore,
+    private val simulations: SimulationStore,
     private val api: SyncApi = HttpSyncApi(),
 ) {
     private val mutex = Mutex()
@@ -80,6 +90,7 @@ class SyncEngine(
             _status.update { it.copy(running = true) }
             try {
                 if (!settings.initialUploadDone) queueEverything()
+                if (!simulations.linesUploaded) queueSimulations()
                 val pending = outbox.all()
                 val changes = JSONArray()
                 pending.forEach { e -> buildChange(e)?.let(changes::put) }
@@ -93,15 +104,20 @@ class SyncEngine(
                 val response = api.exchange(config.scriptUrl, request)
                 if (!response.optBoolean("ok")) throw SyncException(serverError(response.optString("error")))
 
+                // A script deployed before the simulations ignores them: keep them queued until it is updated.
+                val rows = response.optJSONObject("rows") ?: JSONObject()
+                val outdated = !knowsTable(rows, SyncTables.SIMULATIONS) || !knowsTable(rows, SyncTables.SIMULATION_LINES)
                 // Sent: remove only the entries that were not modified again in the meantime.
-                pending.forEach { outbox.remove(it.entity, it.uid, it.queuedAt) }
-                val received = applyRemote(response.optJSONObject("rows") ?: JSONObject())
+                pending.filterNot { outdated && it.entity in SIMULATION_TABLES }
+                    .forEach { outbox.remove(it.entity, it.uid, it.queuedAt) }
+                if (!outdated) simulations.linesUploaded = true
+                val received = applyRemote(rows)
 
                 settings.lastRev = response.getLong("rev")
                 settings.initialUploadDone = true
                 settings.lastSyncAt = System.currentTimeMillis()
-                _status.value = SyncStatus(lastSyncAt = settings.lastSyncAt)
-                SyncResult.Success(pending.size, received)
+                _status.value = SyncStatus(lastSyncAt = settings.lastSyncAt, outdatedScript = outdated)
+                SyncResult.Success(pending.size, received, outdated)
             } catch (e: Exception) {
                 val message = (e as? SyncException)?.message ?: (e.message ?: e.javaClass.simpleName)
                 val offline = (e as? SyncException)?.offline == true
@@ -120,9 +136,21 @@ class SyncEngine(
             movementDao.all().forEach { add(OutboxEntry(SyncTables.MOVEMENTS, it.uid, SyncTables.UPSERT, now)) }
         }.filterNot { outbox.isPending(it.entity, it.uid) }
         outbox.upsertAll(entries)
+        queueSimulations()
     }
 
     // ---------- Upload ----------
+
+    /** Every simulation and each of its lines (first upload, or simulations made before lines were synced one by one). */
+    private suspend fun queueSimulations() {
+        val now = System.currentTimeMillis()
+        outbox.upsertAll(buildList {
+            simulations.all.value.forEach { s ->
+                add(OutboxEntry(SyncTables.SIMULATIONS, s.id, SyncTables.UPSERT, now))
+                s.lines.forEach { add(OutboxEntry(SyncTables.SIMULATION_LINES, it.id, SyncTables.UPSERT, now)) }
+            }
+        }.filterNot { outbox.isPending(it.entity, it.uid) })
+    }
 
     private suspend fun buildChange(e: OutboxEntry): JSONObject? {
         val change = JSONObject().put("table", e.entity).put("uid", e.uid)
@@ -147,6 +175,10 @@ class SyncEngine(
                     .put("activite", a?.name ?: "").put("activite_uid", a?.uid ?: "")
                     .put("cree_ms", m.createdAt)
             }
+            SyncTables.SIMULATIONS -> simulations.byId(e.uid)?.let { s ->
+                s.updatedAt to SimulationSheet.simulationRow(s, s.eventUid?.let { eventDao.byUid(it)?.name })
+            }
+            SyncTables.SIMULATION_LINES -> simulations.line(e.uid)?.let { (s, l) -> l.updatedAt to SimulationSheet.lineRow(s, l) }
             else -> null
         } ?: return null // the row no longer exists: its deletion is queued too
         return change.put("op", SyncTables.UPSERT).put("updatedAt", updatedAt).put("data", data)
@@ -160,7 +192,31 @@ class SyncEngine(
         rows.forEachRow(SyncTables.CLASSIFICATIONS) { if (applyClassification(it)) count++ }
         rows.forEachRow(SyncTables.EVENTS) { if (applyEvent(it)) count++ }
         rows.forEachRow(SyncTables.MOVEMENTS) { if (applyMovement(it)) count++ }
+        // Simulations before their lines: a line needs its simulation.
+        rows.forEachRow(SyncTables.SIMULATIONS) { if (applySimulation(it)) count++ }
+        rows.forEachRow(SyncTables.SIMULATION_LINES) { if (applySimulationLine(it)) count++ }
         count
+    }
+
+    private suspend fun applySimulation(r: Remote): Boolean {
+        val local = simulations.byId(r.uid)
+        if (!shouldApply(SyncTables.SIMULATIONS, r, local?.updatedAt)) return false
+        if (r.deleted) return local?.let { simulations.remove(it.id); true } ?: false
+        // Only the simulation itself: its lines keep their own versions.
+        val s = SimulationSheet.simulationFromRow(r.json, r.uid, r.updatedAt, r.device, local?.lines.orEmpty()) ?: return false
+        simulations.put(s)
+        return true
+    }
+
+    private suspend fun applySimulationLine(r: Remote): Boolean {
+        val local = simulations.line(r.uid)?.second
+        if (!shouldApply(SyncTables.SIMULATION_LINES, r, local?.updatedAt)) return false
+        if (r.deleted) return local?.let { simulations.removeLine(it.id); true } ?: false
+        val (simulationUid, line) = SimulationSheet.lineFromRow(r.json, r.uid, r.updatedAt, r.device) ?: return false
+        // A line of a simulation deleted on this phone stays deleted.
+        if (simulations.byId(simulationUid) == null) return false
+        simulations.putLine(simulationUid, line)
+        return true
     }
 
     private class Remote(val json: JSONObject) {
@@ -245,6 +301,11 @@ class SyncEngine(
     }
 
     companion object {
+        private val SIMULATION_TABLES = setOf(SyncTables.SIMULATIONS, SyncTables.SIMULATION_LINES)
+
+        /** The script returns every tab it knows, even empty: a missing one means an older script. */
+        fun knowsTable(rows: JSONObject, table: String): Boolean = rows.has(table)
+
         fun serverError(error: String): String = when (error) {
             "", "Unknown server error" -> L10n.string(R.string.sync_unknown_server_error)
             "Invalid secret key" -> L10n.string(R.string.sync_bad_key)

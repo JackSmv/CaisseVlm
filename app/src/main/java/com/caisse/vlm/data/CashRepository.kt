@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class CashRepository(
     private val db: AppDatabase,
     val settings: SettingsStore,
+    /** Simulations (kept outside the database, synced like the rest). */
+    val simulations: SimulationStore,
     private val onLocalChange: () -> Unit,
 ) {
     private val classificationDao = db.classificationDao()
@@ -22,7 +24,7 @@ class CashRepository(
     private val movementDao = db.movementDao()
     private val outbox = db.outboxDao()
 
-    val sync = SyncEngine(db, settings)
+    val sync = SyncEngine(db, settings, simulations)
 
     val classifications: Flow<List<Classification>> = classificationDao.observeAll()
     val events: Flow<List<Event>> = eventDao.observeAll()
@@ -101,6 +103,44 @@ class CashRepository(
             if (stamped.id == 0L) eventDao.insert(stamped) else eventDao.update(stamped)
             queue(SyncTables.EVENTS, stamped.uid)
         }
+        onLocalChange()
+    }
+
+    /**
+     * Saves a simulation on this phone and queues for the sheet what changed: the simulation itself (name,
+     * activity) and each added, modified or removed income / expense line, one by one. Never touches the
+     * cash book.
+     */
+    suspend fun saveSimulation(s: Simulation) {
+        val now = System.currentTimeMillis()
+        val before = simulations.byId(s.id)
+        val oldLines = before?.lines.orEmpty().associateBy { it.id }
+        fun SimLine.content() = copy(updatedAt = 0, updatedBy = "")
+        val changed = s.lines.filter { l -> oldLines[l.id]?.content() != l.content() }.map { it.id }.toSet()
+        val removed = oldLines.keys - s.lines.map { it.id }.toSet()
+        val headerChanged = before == null || before.name != s.name || before.eventUid != s.eventUid
+        if (!headerChanged && changed.isEmpty() && removed.isEmpty()) return
+        val stamped = s.copy(
+            updatedAt = if (headerChanged) now else before!!.updatedAt,
+            updatedBy = if (headerChanged) device else before!!.updatedBy,
+            lines = s.lines.map { if (it.id in changed) it.copy(updatedAt = now, updatedBy = device) else it },
+        )
+        simulations.put(stamped)
+        // The sheet's row of the simulation shows the totals: sent again (same version) when a line changes.
+        queue(SyncTables.SIMULATIONS, s.id)
+        // A new name is also written on the lines' rows of the sheet.
+        val linesToSend = if (before != null && before.name != s.name) stamped.lines.map { it.id }.toSet() else changed
+        linesToSend.forEach { queue(SyncTables.SIMULATION_LINES, it) }
+        removed.forEach { queue(SyncTables.SIMULATION_LINES, it, SyncTables.DELETE) }
+        onLocalChange()
+    }
+
+    /** Deletes a simulation and all its lines, here and in the sheet. */
+    suspend fun deleteSimulation(id: String) {
+        val s = simulations.byId(id) ?: return
+        simulations.remove(id)
+        s.lines.forEach { queue(SyncTables.SIMULATION_LINES, it.id, SyncTables.DELETE) }
+        queue(SyncTables.SIMULATIONS, id, SyncTables.DELETE)
         onLocalChange()
     }
 

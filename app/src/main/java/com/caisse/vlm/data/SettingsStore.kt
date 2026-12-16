@@ -94,6 +94,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_PERIOD, null)
         set(v) = prefs.edit { putString(KEY_PERIOD, v) }
 
+    /** Grouping levels of the journal, outermost first ("CLASSIFICATION,DATE"); null = default. */
+    var journalGrouping: String?
+        get() = prefs.getString(KEY_JOURNAL_GROUPING, null)
+        set(v) = prefs.edit { putString(KEY_JOURNAL_GROUPING, v) }
+
     private val _hideAmounts = MutableStateFlow(prefs.getBoolean(KEY_HIDE_AMOUNTS, false))
 
     /** Home amounts hidden (when the phone is shown to others). */
@@ -129,6 +134,7 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val KEY_DEVICE_ID = "device_id"
+        const val KEY_JOURNAL_GROUPING = "journal_grouping"
         const val KEY_DEVICE_NAME = "device_name"
         const val KEY_SYNC_URL = "sync_url"
         const val KEY_SYNC_SECRET = "sync_secret"

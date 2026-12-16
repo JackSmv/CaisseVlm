@@ -102,4 +102,40 @@ test('legacy import: dates fixed, classifications matched, balance kept, idempot
   assert.strictEqual(again.skipped, 7);
 });
 
+test('simulations: each income and expense synced on its own, kept out of the cash book', () => {
+  const app = fresh();
+  const sim = { nom: 'Concert 2027', activite: 'Concert', activite_uid: 'evt-1', entrees: 750000, depenses: 300000, gain: 450000 };
+  const line = (uid, updatedAt, d, op = 'upsert') => ({ table: 'simulation_lignes', uid, op, updatedAt, data: d });
+  const tickets = { simulation_uid: 's1', simulation: 'Concert 2027', type: 'IN', libelle: 'Billets', prix_unitaire: 5000,
+    quantite: 150, total: 750000, ordre: 0 };
+  const sound = { simulation_uid: 's1', simulation: 'Concert 2027', type: 'OUT', libelle: 'Sono', prix_unitaire: 300000,
+    quantite: 1, total: 300000, ordre: 1 };
+  const r1 = app.post({ ...A, since: 0, changes: [
+    { table: 'simulations', uid: 's1', op: 'upsert', updatedAt: 1000, data: sim },
+    line('l1', 1000, tickets), line('l2', 1000, sound)] });
+  assert.strictEqual(r1.applied, 3);
+  assert.ok(Array.isArray(r1.rows.simulations) && Array.isArray(r1.rows.simulation_lignes),
+    'the tabs are always listed (the app detects old scripts this way)');
+  const got = app.post({ ...B, since: 0, changes: [] });
+  assert.strictEqual(got.rows.mouvements.length, 0, 'no movement created');
+  assert.strictEqual(got.rows.simulations[0].gain, 450000);
+  const lines = Object.fromEntries(got.rows.simulation_lignes.map((x) => [x.uid, x]));
+  assert.strictEqual(lines.l1.quantite, 150);
+  assert.strictEqual(lines.l1.simulation_uid, 's1');
+  assert.strictEqual(lines.l2.type, 'OUT');
+  // Two phones change two different lines: both changes are kept.
+  app.post({ ...A, since: r1.rev, changes: [line('l1', 2000, { ...tickets, quantite: 200, total: 1000000 })] });
+  app.post({ ...B, since: got.rev, changes: [line('l2', 2100, { ...sound, prix_unitaire: 250000, total: 250000 })] });
+  const C = { key: 'k', deviceId: 'dev-c', deviceName: 'Téléphone C' };
+  const all = Object.fromEntries(app.post({ ...C, since: 0, changes: [] }).rows.simulation_lignes.map((x) => [x.uid, x]));
+  assert.strictEqual(all.l1.quantite, 200);
+  assert.strictEqual(all.l2.prix_unitaire, 250000);
+  // A line deleted on B is seen as deleted on A.
+  app.post({ ...B, since: 0, changes: [line('l2', 3000, null, 'delete')] });
+  const seen = app.post({ ...A, since: 0, changes: [] }).rows.simulation_lignes.find((x) => x.uid === 'l2');
+  assert.strictEqual(seen.supprime, true);
+  const log = app.sheets.journal.cells.map((r) => r[6]);
+  assert.ok(log.includes('Concert 2027 : + Billets 150 × 5000 = 750000'));
+});
+
 console.log(`\n${n} tests passed`);

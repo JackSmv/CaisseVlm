@@ -13,6 +13,7 @@ import com.caisse.vlm.ui.journal.JournalViewModel
 import com.caisse.vlm.ui.manage.ManageViewModel
 import com.caisse.vlm.ui.report.ReportViewModel
 import com.caisse.vlm.ui.settings.SettingsViewModel
+import com.caisse.vlm.ui.simulation.SimulationViewModel
 
 private fun CreationExtras.repository(): CashRepository =
     (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as CaisseApplication).repository
@@ -26,5 +27,6 @@ object AppViewModelProvider {
         initializer { SettingsViewModel(repository()) }
         initializer { ManageViewModel(repository()) }
         initializer { FilterOptionsViewModel(repository()) }
+        initializer { SimulationViewModel(repository()) }
     }
 }

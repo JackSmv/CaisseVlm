@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +59,9 @@ import com.caisse.vlm.ui.components.MovementRow
 import com.caisse.vlm.ui.components.Refreshable
 import com.caisse.vlm.ui.components.RoundIconButton
 import com.caisse.vlm.ui.components.SectionCard
-import com.caisse.vlm.ui.components.ShareBar
+import com.caisse.vlm.ui.components.GraduatedBar
+import com.caisse.vlm.ui.components.InfoHint
+import com.caisse.vlm.ui.components.formatPercent
 import com.caisse.vlm.ui.components.formatAriary
 import com.caisse.vlm.ui.components.formatDate
 import com.caisse.vlm.ui.components.periodLabel
@@ -121,6 +124,7 @@ fun HomeScreen(nav: Nav, viewModel: HomeViewModel = viewModel(factory = AppViewM
                 item {
                     SectionCard(
                         title = stringResource(R.string.where_money_goes),
+                        info = stringResource(R.string.hint_home_top),
                         subtitle = periodLabel(filter.period),
                         action = { TextButton(onClick = { nav.journal(filter) }) { Text(stringResource(R.string.see_all)) } },
                     ) {
@@ -166,7 +170,11 @@ private fun Hero(state: HomeState, money: (Long) -> String, hidden: Boolean) {
     HeroSurface {
         if (f.hasSelection) {
             // A classification / activity is selected: its result over the period, not the cash balance.
-            Text(stringResource(R.string.selection_result), color = c.onHero.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.selection_result), Modifier.weight(1f), color = c.onHero.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelLarge)
+                InfoHint(stringResource(R.string.hint_selection), title = stringResource(R.string.selection_result), tint = c.onHero)
+            }
             Text(
                 if (hidden) HIDDEN_AMOUNT else formatAriary(state.totals.net, signed = true),
                 color = c.onHero, style = MaterialTheme.typography.displaySmall, maxLines = 1,
@@ -176,7 +184,11 @@ private fun Hero(state: HomeState, money: (Long) -> String, hidden: Boolean) {
                 color = c.onHero.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall,
             )
         } else {
-            Text(stringResource(R.string.cash_balance), color = c.onHero.copy(alpha = 0.8f), style = MaterialTheme.typography.labelLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.cash_balance), Modifier.weight(1f), color = c.onHero.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelLarge)
+                InfoHint(stringResource(R.string.hint_balance), title = stringResource(R.string.cash_balance), tint = c.onHero)
+            }
             Text(money(state.balance), color = c.onHero, style = MaterialTheme.typography.displaySmall, maxLines = 1)
             Text(
                 stringResource(R.string.as_of, formatDate(state.balanceDate)),
@@ -221,7 +233,12 @@ private fun TopList(title: String, rows: List<ClassTotal>, color: Color, money: 
                 Text(money(r.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(4.dp))
-            ShareBar(r.share, color, height = 6.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GraduatedBar(r.share, color, Modifier.weight(1f), height = 6.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(formatPercent(r.share), Modifier.width(40.dp), style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold, color = color, textAlign = TextAlign.End, maxLines = 1)
+            }
         }
     }
 }

@@ -29,6 +29,7 @@ android {
         fun quoted(key: String) = "\"" + local.getProperty(key, "").trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
         buildConfigField("String", "DEFAULT_SYNC_URL", quoted("caisse.syncUrl"))
         buildConfigField("String", "DEFAULT_SYNC_SECRET", quoted("caisse.syncSecret"))
+        buildConfigField("boolean", "SANDBOX", "false")
     }
 
     // Release signing: keystore.properties (not in git) at the project root. Without it, the release APK is unsigned.
@@ -51,6 +52,17 @@ android {
         // that installed the release APK (Android refuses an update signed with another key).
         debug {
             signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+        // Test copy of the app, installed next to the real one (other id, own database): never connected
+        // to the association's sheet, filled with demo data. ./gradlew installSandbox
+        create("sandbox") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".sandbox"
+            versionNameSuffix = "-sandbox"
+            matchingFallbacks += "debug"
+            buildConfigField("String", "DEFAULT_SYNC_URL", "\"\"")
+            buildConfigField("String", "DEFAULT_SYNC_SECRET", "\"\"")
+            buildConfigField("boolean", "SANDBOX", "true")
         }
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }

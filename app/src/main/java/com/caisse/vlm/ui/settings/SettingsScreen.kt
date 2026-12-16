@@ -1,6 +1,8 @@
 package com.caisse.vlm.ui.settings
 
-import android.app.Activity
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.outlined.Science
+import androidx.activity.compose.LocalActivity
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +90,8 @@ fun SettingsScreen(nav: Nav, viewModel: SettingsViewModel = viewModel(factory = 
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             LinkRow(Icons.Outlined.Event, stringResource(R.string.events), stringResource(R.string.events_help)) { nav.events() }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            LinkRow(Icons.Outlined.Science, stringResource(R.string.simulations), stringResource(R.string.simulations_subtitle)) { nav.simulations() }
         }
         LanguageSection()
     }
@@ -109,7 +113,7 @@ private fun LinkRow(icon: ImageVector, title: String, subtitle: String, onClick:
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LanguageSection() {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     SectionCard(title = stringResource(R.string.language)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppLanguage.entries.forEach { lang ->
@@ -172,6 +176,12 @@ private fun SyncSection(viewModel: SettingsViewModel, onMessage: (String) -> Uni
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            if (config.isConfigured && status.outdatedScript) {
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                    Text(stringResource(R.string.sync_outdated_script), Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                 }
             }
             if (!config.isConfigured) {

@@ -1,6 +1,7 @@
 package com.caisse.vlm.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +33,10 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -66,6 +70,7 @@ import com.caisse.vlm.R
 import com.caisse.vlm.data.CashRepository
 import com.caisse.vlm.data.Classification
 import com.caisse.vlm.data.Event
+import com.caisse.vlm.data.Grouping
 import com.caisse.vlm.data.Period
 import com.caisse.vlm.data.ViewFilter
 import com.caisse.vlm.data.activeMonths
@@ -123,6 +128,10 @@ fun FilterBar(
     filter: ViewFilter,
     onChange: (ViewFilter) -> Unit,
     modifier: Modifier = Modifier,
+    /** Grouping levels, outermost first (click order); offered when [onToggleGrouping] is given (journal). */
+    grouping: List<Grouping> = emptyList(),
+    onToggleGrouping: ((Grouping) -> Unit)? = null,
+    onResetGrouping: () -> Unit = {},
     viewModel: FilterOptionsViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     val options by viewModel.options.collectAsStateWithLifecycle()
@@ -183,6 +192,8 @@ fun FilterBar(
                 )
             }
         }
+        // Grouping: always in sight, the choices combine (date + classification + activity).
+        if (onToggleGrouping != null) GroupingRow(grouping, onToggleGrouping, onResetGrouping)
     }
 
     sheet?.let { which ->
@@ -213,6 +224,14 @@ fun FilterBar(
 }
 
 private enum class FilterSheet { PERIOD, CLASSIFICATION, EVENT }
+
+/** Name of a grouping: "Date", "Classification", "Activity". */
+val Grouping.label: Int
+    get() = when (this) {
+        Grouping.DATE -> R.string.group_date
+        Grouping.CLASSIFICATION -> R.string.classification
+        Grouping.EVENT -> R.string.group_event
+    }
 
 @Composable
 private fun ArrowButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
@@ -388,6 +407,64 @@ private fun ChoiceList(
         if (emptyHint != null) {
             Text(emptyHint, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * "Group by: (1) Date  (2) Classification  ( ) Activity": each chip adds its level under the ones already
+ * on, in the order of the taps (its number); tapping it again takes it out. The last level stays.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupingRow(grouping: List<Grouping>, onToggle: (Grouping) -> Unit, onReset: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Layers, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            stringResource(R.string.group_by) + " : " + grouping.map { stringResource(it.label) }.joinToString(" › "),
+            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (grouping != listOf(Grouping.DATE)) {
+            Text(
+                stringResource(R.string.group_by_default),
+                Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onReset).padding(horizontal = 8.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        InfoHint(stringResource(R.string.hint_grouping), title = stringResource(R.string.group_by))
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Grouping.entries.forEach { g ->
+            val order = grouping.indexOf(g).takeIf { it >= 0 }?.plus(1)
+            val on = order != null
+            // The only remaining level cannot be turned off.
+            val locked = grouping == listOf(g)
+            FilterChip(
+                selected = on,
+                onClick = { onToggle(g) },
+                enabled = !locked || !on,
+                label = { Text(stringResource(g.label)) },
+                leadingIcon = {
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).then(
+                            if (on) Modifier.background(Cash.colors.onAccent)
+                            else Modifier.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (order != null) Text("$order", style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold, color = Cash.colors.accent)
+                    }
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Cash.colors.accent,
+                    selectedLabelColor = Cash.colors.onAccent,
+                    disabledSelectedContainerColor = Cash.colors.accent,
+                    disabledLabelColor = Cash.colors.onAccent,
+                ),
+            )
         }
     }
 }
