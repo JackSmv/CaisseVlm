@@ -1,10 +1,13 @@
 package com.caisse.vlm.ui.edit
 
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +26,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -32,8 +34,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +76,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditMovementScreen(
     nav: Nav,
@@ -91,7 +91,8 @@ fun EditMovementScreen(
     val pastLabels by viewModel.pastLabels.collectAsStateWithLifecycle()
     var pickDate by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf<NewItem?>(null) }
+    // What to create, and the text typed in its search field (it fills in the name).
+    var newName by remember { mutableStateOf<Pair<NewItem, String>?>(null) }
 
     if (!form.loaded) return
     val typeColor = movementColor(form.type)
@@ -163,40 +164,25 @@ fun EditMovementScreen(
             }
 
             if (form.type != MovementType.OPENING) {
-                Text(stringResource(R.string.classification), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(
-                        selected = form.classificationId == null,
-                        onClick = { viewModel.setClassification(null) },
-                        label = { Text(stringResource(R.string.none)) },
-                    )
-                    classifications.filter { it.kind.accepts(form.type) || it.id == form.classificationId }.forEach { c ->
-                        FilterChip(
-                            selected = form.classificationId == c.id,
-                            onClick = { viewModel.setClassification(c.id) },
-                            label = { Text(c.name) },
-                            leadingIcon = if (form.classificationId == c.id) {
-                                { Icon(Icons.Outlined.Check, null, Modifier.padding(0.dp)) }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = typeColor.copy(alpha = 0.18f),
-                                selectedLabelColor = typeColor,
-                                selectedLeadingIconColor = typeColor,
-                            ),
-                        )
-                    }
-                    AssistChip(
-                        onClick = { newName = NewItem.CLASSIFICATION },
-                        label = { Text(stringResource(R.string.other)) },
-                        leadingIcon = { Icon(Icons.Outlined.Add, null) },
-                    )
-                }
+                DropdownPicker(
+                    label = stringResource(R.string.classification),
+                    noneLabel = stringResource(R.string.unclassified),
+                    items = classifications.filter { it.kind.accepts(form.type) || it.id == form.classificationId }
+                        .map { it.id to it.name },
+                    selectedId = form.classificationId,
+                    onSelect = viewModel::setClassification,
+                    createLabel = stringResource(R.string.new_classification),
+                    onCreate = { typed -> newName = NewItem.CLASSIFICATION to typed },
+                )
 
-                EventPicker(
-                    events = events.filter { !it.closed || it.id == form.eventId },
+                DropdownPicker(
+                    label = stringResource(R.string.event_optional),
+                    noneLabel = stringResource(R.string.no_event),
+                    items = events.filter { !it.closed || it.id == form.eventId }.map { it.id to it.name },
                     selectedId = form.eventId,
                     onSelect = viewModel::setEvent,
-                    onCreate = { newName = NewItem.EVENT },
+                    createLabel = stringResource(R.string.new_event),
+                    onCreate = { typed -> newName = NewItem.EVENT to typed },
                 )
             }
 
@@ -259,8 +245,9 @@ fun EditMovementScreen(
         )
     }
 
-    newName?.let { item ->
+    newName?.let { (item, typed) ->
         NameDialog(
+            initial = typed,
             title = stringResource(if (item == NewItem.CLASSIFICATION) R.string.new_classification else R.string.new_event),
             onDismiss = { newName = null },
             onConfirm = { name ->
@@ -310,34 +297,94 @@ private fun LabelField(value: String, onChange: (String) -> Unit, suggestions: L
     }
 }
 
+/** Lower case without accents, to search "eglise" in "Église". */
+private fun String.folded(): String =
+    java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+/**
+ * Searchable dropdown (classification, activity): typing in the field filters the list; "none" first, then
+ * the matching [items] (id to name). The entry creating a new one always stays at the bottom, and gets the
+ * text typed so far as its name.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventPicker(
-    events: List<com.caisse.vlm.data.Event>,
+private fun DropdownPicker(
+    label: String,
+    noneLabel: String,
+    items: List<Pair<Long, String>>,
     selectedId: Long?,
     onSelect: (Long?) -> Unit,
-    onCreate: () -> Unit,
+    createLabel: String,
+    onCreate: (typed: String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selected = events.firstOrNull { it.id == selectedId }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+    var query by remember { mutableStateOf("") }
+    val selectedName = items.firstOrNull { it.first == selectedId }?.second ?: noneLabel
+    val matches = remember(items, query) {
+        val q = query.trim().folded()
+        if (q.isEmpty()) items else items.filter { it.second.folded().contains(q) }
+    }
+    fun close() { expanded = false; query = "" }
+
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (it) expanded = true else close() }) {
         OutlinedTextField(
-            value = selected?.name ?: stringResource(R.string.no_event),
-            onValueChange = {},
-            readOnly = true,
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            label = { Text(stringResource(R.string.event_optional)) },
+            // Closed: the current choice. Open: the search text, the current choice as a hint.
+            value = if (expanded) query else selectedName,
+            onValueChange = { query = it; expanded = true },
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+            label = { Text(label) },
+            placeholder = if (expanded) {
+                { Text(selectedName) }
+            } else null,
+            leadingIcon = if (expanded) {
+                { Icon(Icons.Outlined.Search, null) }
+            } else null,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.no_event)) }, onClick = { onSelect(null); expanded = false })
-            events.forEach { e ->
-                DropdownMenuItem(text = { Text(e.name) }, onClick = { onSelect(e.id); expanded = false })
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = ::close) {
+            // The choices scroll; the "new" entry below them is always in sight.
+            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                if (query.isBlank()) {
+                    DropdownMenuItem(
+                        text = { Text(noneLabel) },
+                        trailingIcon = if (selectedId == null) {
+                            { Icon(Icons.Outlined.Check, null) }
+                        } else null,
+                        onClick = { onSelect(null); close() },
+                    )
+                }
+                matches.forEach { (id, name) ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        trailingIcon = if (id == selectedId) {
+                            { Icon(Icons.Outlined.Check, null) }
+                        } else null,
+                        onClick = { onSelect(id); close() },
+                    )
+                }
+                if (matches.isEmpty() && query.isNotBlank()) {
+                    Text(
+                        stringResource(R.string.no_match), Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.new_event)) },
-                leadingIcon = { Icon(Icons.Outlined.Add, null) },
-                onClick = { expanded = false; onCreate() },
+                text = {
+                    Text(
+                        if (query.isBlank()) createLabel else stringResource(R.string.create_named, createLabel, query.trim()),
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                leadingIcon = { Icon(Icons.Outlined.Add, null, tint = MaterialTheme.colorScheme.primary) },
+                onClick = {
+                    val typed = query.trim()
+                    close()
+                    onCreate(typed)
+                },
             )
         }
     }
@@ -346,7 +393,10 @@ private fun EventPicker(
 /** Asks for a name (new classification or activity). */
 @Composable
 fun NameDialog(title: String, initial: String = "", onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
+    // Cursor after the pre-filled name (text typed in the search field), keyboard open.
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -354,13 +404,14 @@ fun NameDialog(title: String, initial: String = "", onDismiss: () -> Unit, onCon
             Box {
                 OutlinedTextField(
                     value = text, onValueChange = { text = it }, singleLine = true,
+                    modifier = Modifier.focusRequester(focus),
                     label = { Text(stringResource(R.string.name)) },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.ok)) }
+            TextButton(onClick = { onConfirm(text.text) }, enabled = text.text.isNotBlank()) { Text(stringResource(R.string.ok)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

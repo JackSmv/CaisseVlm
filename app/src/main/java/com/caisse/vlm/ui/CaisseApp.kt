@@ -70,6 +70,8 @@ import com.caisse.vlm.ui.home.HomeScreen
 import com.caisse.vlm.ui.journal.JournalScreen
 import com.caisse.vlm.ui.manage.ClassificationsScreen
 import com.caisse.vlm.ui.manage.EventsScreen
+import com.caisse.vlm.ui.simulation.SimulationScreen
+import com.caisse.vlm.ui.simulation.SimulationsScreen
 import com.caisse.vlm.ui.report.ReportScreen
 import com.caisse.vlm.ui.settings.SettingsScreen
 import com.caisse.vlm.ui.theme.Cash
@@ -96,6 +98,8 @@ class Nav(private val nav: NavHostController) {
 
     fun classifications() = nav.navigate("classifications")
     fun events() = nav.navigate("events")
+    fun simulations() = nav.navigate("simulations")
+    fun simulation(id: String) = nav.navigate("simulation/$id")
     fun back() = nav.popBackStack()
 }
 
@@ -154,6 +158,8 @@ fun CaisseApp() {
                 }
                 composable("classifications") { ClassificationsScreen(nav) }
                 composable("events") { EventsScreen(nav) }
+                composable("simulations") { SimulationsScreen(nav) }
+                composable("simulation/{id}") { entry -> SimulationScreen(nav, entry.arguments?.getString("id").orEmpty()) }
             }
             if (topLevel) {
                 BottomBar(

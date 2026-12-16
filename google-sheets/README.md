@@ -39,13 +39,15 @@ then show the same QR code to the others (**Partager**).
 | `mouvements` | date, libelle, type (IN / OUT / OPENING), entree, sortie, classification, activite… |
 | `classifications` | nom, type (IN / OUT / BOTH), ordre |
 | `activites` | nom, date, cloturee |
+| `simulations` | planned budgets of activities: nom, activite, entrees, depenses, gain (totals of the lines). Shared between phones, **never part of the cash book** |
+| `simulation_lignes` | each planned income (IN) or expense (OUT) of a simulation: simulation, libelle, prix_unitaire, quantite, total |
 | `journal` | who changed what, when (one line per change) |
 
 Each row also has `supprime`, `maj_ms`, `modifie_le`, `appareil` (phone name), `appareil_id`, `rev`.
 Column names are the data contract with the app: do not rename them. Edit the data from the app
 (changes made by hand in these tabs are not sent to the phones).
 
-When `Code.gs` changes: paste it again, then **Deploy › Manage deployments › Edit › New version**
+When `Code.gs` changes: paste it again (needed once to share the simulations: until then the app keeps them queued and says so in Settings), then **Deploy › Manage deployments › Edit › New version**
 (the URL stays the same).
 
 ## Tests (no Google account needed)

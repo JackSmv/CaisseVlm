@@ -184,6 +184,34 @@
     <string name="by_year_title">Par année</string>
     <string name="tap_to_open">Touchez une barre ou une ligne pour ouvrir cette période</string>
     <string name="nothing_this_period">Rien pour cette période.</string>
+    <string name="export">Exporter</string>
+    <string name="export_help">Chaque année commence par le solde reporté de l\'année précédente.</string>
+    <string name="export_sheet_name">Caisse %1$d</string>
+    <string name="export_opening_label">Solde au 31/12/%1$d</string>
+    <string name="export_file_name">Caisse VLM %1$s.%2$s</string>
+    <string name="export_col_date">Date</string>
+    <string name="export_col_label">Libellé</string>
+    <string name="export_col_in">Entrée</string>
+    <string name="export_col_out">Sortie</string>
+    <string name="export_col_balance">Solde</string>
+    <string name="total">Total</string>
+    <string name="export_done">Journal exporté.</string>
+    <string name="export_failed">Échec de l\'export.</string>
+    <string name="export_title">Exporter le journal</string>
+    <string name="export_partial_help">Sélection partielle : la colonne Solde ne cumule que les mouvements choisis.</string>
+    <string name="export_format">Format</string>
+    <string name="format_xlsx">Excel (.xlsx)</string>
+    <string name="format_pdf">PDF</string>
+    <string name="export_years">Années</string>
+    <string name="export_note_classifications">Classifications : %1$s</string>
+    <string name="export_note_events">Activités : %1$s</string>
+    <string name="export_footer">%1$s · exporté le %2$s</string>
+    <string name="pdf_title">Journal de caisse %1$d</string>
+    <string name="pdf_brought_forward">Report</string>
+    <string name="pdf_carried_forward">À reporter</string>
+    <string name="pdf_page">Page %1$d / %2$d</string>
+    <string name="pdf_sign_president">Président</string>
+    <string name="pdf_sign_treasurer">Trésorier(ère)</string>
     <plurals name="n_movements">
         <item quantity="one">%d mouvement</item>
         <item quantity="other">%d mouvements</item>
@@ -192,4 +220,92 @@
         <item quantity="one">%d mouvement sans classification</item>
         <item quantity="other">%d mouvements sans classification</item>
     </plurals>
+    <string name="group_by">Regrouper par</string>
+    <string name="group_date">Date</string>
+    <string name="group_event">Activité</string>
+    <string name="share_in_out">Entrées %1$s · Sorties %2$s</string>
+    <string name="export_all_selected">Tout (%1$d)</string>
+    <string name="export_none_selected">Aucune sélection</string>
+    <string name="export_all_hint">Tout est sélectionné. Ouvrez la liste pour choisir.</string>
+    <plurals name="export_n_selected">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <string name="hint_title">Explication</string>
+    <string name="hint_balance">L\'argent en caisse à la date affichée : toutes les entrées et sorties jusqu\'à cette date, y compris les soldes reportés des anciens cahiers.</string>
+    <string name="hint_selection">Une classification ou une activité est sélectionnée : voici son résultat (entrées − sorties) sur la période. Le solde de caisse ne s\'applique pas à une sélection.</string>
+    <string name="hint_summary">Solde d\'ouverture : l\'argent en caisse au début de la période (tout ce qui précède, plus les reports de solde). Solde de clôture = solde d\'ouverture + entrées − sorties. Quand une classification ou une activité est sélectionnée, seul son résultat est affiché : le solde de caisse ne s\'applique pas à une sélection.</string>
+    <string name="hint_timeline_months">Barres : entrées (à gauche) et sorties (à droite) de chaque mois. L\'échelle de gauche donne les montants (k = mille, M = million d\'Ar). Les pourcentages sous le graphique sont la part du mois dans les entrées de l\'année et dans les sorties de l\'année.</string>
+    <string name="hint_timeline_years">Barres : entrées et sorties de chaque année, toutes sur la même échelle (graduations en haut ; k = mille, M = million d\'Ar). Le pourcentage à côté d\'un montant est la part de cette année dans les entrées (ou les sorties) de toutes les années.</string>
+    <string name="hint_share_in" formatted="false">Pourcentage = part de la classification dans le total des entrées de la période affichée (et de l\'activité sélectionnée, s\'il y en a une). Toutes les lignes font 100 % ensemble.</string>
+    <string name="hint_share_out" formatted="false">Pourcentage = part de la classification dans le total des sorties de la période affichée (et de l\'activité sélectionnée, s\'il y en a une). Toutes les lignes font 100 % ensemble.</string>
+    <string name="hint_home_top">Les classifications qui pèsent le plus sur la période. Pourcentage = part de la classification dans le total des entrées de la période, ou dans le total de ses sorties.</string>
+    <string name="hint_by_event">Pour chaque activité de la période : son résultat (entrées − sorties), puis ses entrées et ses sorties. Les mouvements sans activité ne sont pas comptés ici.</string>
+    <string name="hint_journal_totals">Totaux des lignes affichées, après les filtres, la recherche et le choix Entrées / Sorties. Le solde après chaque ligne n\'est affiché que si aucune ligne de la période n\'est masquée.</string>
+    <string name="hint_export_selection">Un mouvement n\'est exporté que si sa classification ET son activité sont toutes deux sélectionnées. Avec une sélection partielle, la colonne Solde n\'additionne que les mouvements exportés.</string>
+    <string name="all_lines">Toutes les lignes</string>
+    <string name="hint_grouping">Touchez les niveaux dans l\'ordre où vous voulez les imbriquer : le premier touché est le plus extérieur (numéro 1), les suivants se rangent dedans. Ex. Classification puis Date : chaque classification, puis ses mois à l\'intérieur. Touchez à nouveau un niveau pour le retirer ; il en reste toujours un. Chaque groupe affiche son nombre de mouvements, sa part (des entrées ou des sorties de toute la liste, ou du groupe qui le contient) et son résultat. Les groupes de classification et d\'activité s\'ouvrent et se ferment d\'un toucher.</string>
+    <string name="group_by_default">Par défaut</string>
+    <string name="groups_hint">Touchez un groupe pour l\'ouvrir ou le fermer</string>
+    <string name="collapse_all">Tout fermer</string>
+    <string name="expand_all">Tout ouvrir</string>
+    <string name="collapse">Fermer</string>
+    <string name="expand">Ouvrir</string>
+    <string name="share_of_group">%1$s de %2$s</string>
+    <string name="share_of_income">%1$s des entrées</string>
+    <string name="share_of_expenses">%1$s des sorties</string>
+    <string name="no_match">Aucun résultat</string>
+    <string name="create_named">%1$s : « %2$s »</string>
+    <string name="section_kind_in">Entrées</string>
+    <string name="section_kind_out">Sorties</string>
+    <string name="section_kind_both">Entrées et sorties</string>
+    <string name="empty_kind_hint">Rien pour l\'instant. Touchez + pour en ajouter une.</string>
+    <plurals name="n_classifications">
+        <item quantity="one">%d classification</item>
+        <item quantity="other">%d classifications</item>
+    </plurals>
+    <string name="more">Plus</string>
+    <string name="rename">Renommer</string>
+    <string name="create">Créer</string>
+    <string name="simulations">Simulations</string>
+    <string name="simulations_subtitle">Prévoir une activité : entrées, dépenses et gain attendus</string>
+    <string name="simulations_help">Une simulation est un budget prévisionnel d\'activité : notez les entrées attendues (billets, dons…) et les dépenses (repas, sono, transport…), chacune en quantité × prix unitaire, et voyez le gain prévu. Les simulations sont partagées avec les autres téléphones via la feuille (onglet « simulations »), mais ne sont jamais ajoutées au cahier de caisse : aucun mouvement n\'est créé.</string>
+    <string name="simulate_activity">Simuler une activité</string>
+    <string name="new_simulation">Nouvelle simulation</string>
+    <string name="empty_simulations">Aucune simulation. Créez-en une pour préparer un concert, un Vokatra, une sortie…</string>
+    <string name="sim_name_hint">ex. Concert de Noël 2027</string>
+    <string name="sim_no_activity">Liée à aucune activité</string>
+    <string name="sim_link_activity">Activité liée</string>
+    <string name="sim_link_help">Liez la simulation à une vraie activité pour comparer le prévu avec ce qui est réellement entré et sorti.</string>
+    <string name="sim_copy_real">Partir de ses chiffres réels</string>
+    <string name="sim_copy_real_help">Une ligne par classification, avec ce que l\'activité a réellement rapporté et coûté. Vous les ajustez ensuite.</string>
+    <string name="sim_badge">Simulation · partagée, hors cahier de caisse</string>
+    <string name="sim_expected_gain">Gain prévu</string>
+    <string name="sim_expected_loss">Perte prévue</string>
+    <string name="sim_gain">Gain</string>
+    <string name="sim_margin">Marge %1$s</string>
+    <string name="sim_hint">Gain prévu = entrées prévues − dépenses prévues. Marge = gain ÷ entrées : la part de ce qui entre qui reste. Sous une entrée vendue à l\'unité (quantité supérieure à 1), le seuil de rentabilité indique combien il faut en vendre pour que les entrées couvrent toutes les dépenses, les autres lignes restant inchangées.</string>
+    <string name="sim_income">Entrées prévues</string>
+    <string name="sim_expenses">Dépenses prévues</string>
+    <string name="sim_add_income">Ajouter une entrée</string>
+    <string name="sim_add_expense">Ajouter une dépense</string>
+    <string name="sim_line_edit">Modifier la ligne</string>
+    <string name="sim_empty_lines">Aucune ligne. Touchez + pour en ajouter une.</string>
+    <string name="sim_in_hint">ex. Billets, dons, vente</string>
+    <string name="sim_out_hint">ex. Repas, sono, transport</string>
+    <string name="sim_unit_amount">Prix unitaire</string>
+    <string name="sim_quantity">Quantité</string>
+    <string name="sim_qty_detail">%1$d × %2$s</string>
+    <string name="sim_break_even">Seuil : %1$d pour couvrir les dépenses</string>
+    <string name="sim_break_even_covered">Dépenses déjà couvertes par les autres entrées</string>
+    <string name="sim_vs_real">Prévu / réel</string>
+    <string name="sim_vs_real_help">Prévu : cette simulation. Réel : les mouvements de l\'activité liée dans le cahier de caisse. Écart = réel − prévu, en vert quand c\'est une bonne nouvelle (plus d\'entrées, moins de dépenses, meilleur gain).</string>
+    <string name="sim_planned">Prévu</string>
+    <string name="sim_real">Réel</string>
+    <string name="sim_gap">Écart</string>
+    <string name="sim_duplicate">Dupliquer (autre scénario)</string>
+    <string name="sim_copy_name">%1$s (copie)</string>
+    <string name="sim_delete_title">Supprimer « %1$s » ?</string>
+    <string name="sim_delete_text">Seule cette simulation est supprimée ; le cahier de caisse ne change pas.</string>
+    <string name="sync_outdated_script">Le script de la feuille est trop ancien pour partager les simulations : elles restent sur ce téléphone, en attente. Dans la feuille, collez le nouveau Code.gs puis Déployer › Gérer les déploiements › Modifier › Nouvelle version.</string>
 </resources>

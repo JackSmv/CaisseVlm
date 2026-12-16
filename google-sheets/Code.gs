@@ -21,11 +21,17 @@ const TABLES = {
   activites: ['nom', 'date', 'cloturee'],
   mouvements: ['date', 'libelle', 'type', 'entree', 'sortie', 'classification', 'activite',
     'classification_uid', 'activite_uid', 'cree_ms'],
+  // Planned budgets of activities: shared between phones, never part of the cash book.
+  // activite / entrees / depenses / gain are for reading the sheet (totals of the lines).
+  simulations: ['nom', 'activite', 'activite_uid', 'entrees', 'depenses', 'gain'],
+  // Each planned income (type IN) or expense (OUT) of a simulation: quantite × prix_unitaire = total.
+  // "simulation" (its name) is for reading the sheet; the app links lines by simulation_uid.
+  simulation_lignes: ['simulation_uid', 'simulation', 'type', 'libelle', 'prix_unitaire', 'quantite', 'total', 'ordre'],
 };
 /** Tracking columns added to each tab. */
 const META = ['supprime', 'maj_ms', 'modifie_le', 'appareil', 'appareil_id', 'rev'];
 /** Columns kept as plain text (otherwise Sheets converts "2026-12-01" into a date). */
-const TEXT_COLUMNS = ['uid', 'classification_uid', 'activite_uid', 'date', 'type', 'appareil_id'];
+const TEXT_COLUMNS = ['uid', 'classification_uid', 'activite_uid', 'simulation_uid', 'date', 'type', 'appareil_id'];
 const DAY_COLUMNS = ['date'];
 const JOURNAL = 'journal';
 const JOURNAL_HEADERS = ['horodatage', 'appareil', 'appareil_id', 'onglet', 'uid', 'action', 'detail'];
@@ -509,6 +515,13 @@ function summary_(tableName, data) {
     const amount = data.type === 'OUT' ? '-' + data.sortie : '+' + data.entree;
     return [data.date, amount, data.libelle, data.classification ? '(' + data.classification + ')' : '']
       .join(' ').replace(/\s+/g, ' ').trim();
+  }
+  if (tableName === 'simulations') {
+    return String(data.nom || '') + ' (gain prévu ' + data.gain + ')';
+  }
+  if (tableName === 'simulation_lignes') {
+    return [data.simulation + ' :', data.type === 'OUT' ? '−' : '+', data.libelle,
+      data.quantite + ' × ' + data.prix_unitaire + ' = ' + data.total].join(' ');
   }
   return String(data.nom || '');
 }

@@ -1,5 +1,14 @@
 package com.caisse.vlm.ui.components
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -150,6 +159,8 @@ fun SectionCard(
     subtitle: String? = null,
     action: (@Composable () -> Unit)? = null,
     contentPadding: Dp = 18.dp,
+    /** Explanation shown by an "i" next to the title (what the figures and percentages mean). */
+    info: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -162,7 +173,10 @@ fun SectionCard(
             if (title != null || action != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(title.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(title.orEmpty(), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium)
+                            if (info != null) InfoHint(info, title = title)
+                        }
                         if (subtitle != null) {
                             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -356,5 +370,53 @@ fun ShareBar(share: Float, color: Color, modifier: Modifier = Modifier, height: 
 fun RoundIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.size(42.dp)) {
         Box(contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/**
+ * Small "i": tapping it explains what is shown (what a percentage is relative to, how a total is computed…).
+ */
+@Composable
+fun InfoHint(text: String, modifier: Modifier = Modifier, title: String? = null, tint: Color = MaterialTheme.colorScheme.primary) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        modifier.size(32.dp).clip(CircleShape).clickable { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Outlined.Info, stringResource(R.string.hint_title), tint = tint.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            icon = { Icon(Icons.Outlined.Info, null) },
+            title = { Text(title ?: stringResource(R.string.hint_title)) },
+            text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.ok)) } },
+        )
+    }
+}
+
+/**
+ * Buttons of an edit dialog on one line: "Delete" on the left (when [onDelete] is given), "Cancel" and
+ * "Save" on the right. Goes in the dialog's confirmButton slot, with no dismissButton.
+ */
+@Composable
+fun DialogActions(
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+    saveEnabled: Boolean = true,
+    onDelete: (() -> Unit)? = null,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (onDelete != null) {
+            TextButton(onClick = onDelete, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.delete))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        TextButton(onClick = onSave, enabled = saveEnabled) { Text(stringResource(R.string.save)) }
     }
 }

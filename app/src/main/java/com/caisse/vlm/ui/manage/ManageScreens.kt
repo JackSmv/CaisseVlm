@@ -1,5 +1,23 @@
 package com.caisse.vlm.ui.manage
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.automirrored.outlined.CallReceived
+import androidx.compose.material.icons.automirrored.outlined.CallMade
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +77,7 @@ import com.caisse.vlm.data.Event
 import com.caisse.vlm.data.ViewFilter
 import com.caisse.vlm.ui.AppViewModelProvider
 import com.caisse.vlm.ui.Nav
+import com.caisse.vlm.ui.components.DialogActions
 import com.caisse.vlm.ui.components.EmptyState
 import com.caisse.vlm.ui.components.HIDDEN_AMOUNT
 import com.caisse.vlm.ui.components.ScreenHeader
@@ -100,41 +119,29 @@ fun ClassificationsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(facto
         stringResource(R.string.add)) {
         Text(stringResource(R.string.classifications_help), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+        val newIn = { kind: ClassificationKind ->
+            editing = Classification(name = "", kind = kind, position = (items.maxOfOrNull { it.classification.position } ?: 0) + 1)
+        }
+        val money: (Long) -> String = { if (hidden) HIDDEN_AMOUNT else formatAriary(it) }
+        LazyColumn(
+            contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             if (items.isEmpty()) item { EmptyState(stringResource(R.string.empty_classifications)) }
-            items(items, key = { it.classification.uid }) { u ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { nav.journal(ViewFilter(classificationId = u.classification.id)) }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(u.classification.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Tag(
-                                stringResource(kindLabel(u.classification.kind)),
-                                when (u.classification.kind) {
-                                    ClassificationKind.IN -> Cash.colors.income
-                                    ClassificationKind.OUT -> Cash.colors.expense
-                                    ClassificationKind.BOTH -> MaterialTheme.colorScheme.primary
-                                },
-                            )
-                            val money: (Long) -> String = { if (hidden) HIDDEN_AMOUNT else formatAriary(it) }
-                            val t = u.totals
-                            val amounts = when {
-                                t.totalIn > 0 && t.totalOut > 0 -> stringResource(R.string.in_out_detail, money(t.totalIn), money(t.totalOut))
-                                t.totalOut > 0 -> money(t.totalOut)
-                                else -> money(t.totalIn)
-                            }
-                            Text(
-                                pluralCount(u.count) + " · " + amounts,
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+            else {
+                // One card per kind: income, expenses, then those used for both.
+                listOf(ClassificationKind.IN, ClassificationKind.OUT, ClassificationKind.BOTH).forEach { kind ->
+                    item(key = "section-$kind") {
+                        KindCard(
+                            kind = kind,
+                            rows = items.filter { it.classification.kind == kind },
+                            money = money,
+                            onAdd = { newIn(kind) },
+                            onOpen = { nav.journal(ViewFilter(classificationId = it.id)) },
+                            onEdit = { editing = it },
+                        )
                     }
-                    IconButton(onClick = { editing = u.classification }) { Icon(Icons.Outlined.Edit, stringResource(R.string.edit)) }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             }
         }
     }
@@ -148,6 +155,130 @@ fun ClassificationsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(facto
             onDelete = { viewModel.delete(c); editing = null },
         )
     }
+}
+
+@Composable
+private fun kindColor(kind: ClassificationKind): Color = when (kind) {
+    ClassificationKind.IN -> Cash.colors.income
+    ClassificationKind.OUT -> Cash.colors.expense
+    ClassificationKind.BOTH -> MaterialTheme.colorScheme.primary
+}
+
+private fun kindIcon(kind: ClassificationKind): ImageVector = when (kind) {
+    ClassificationKind.IN -> Icons.AutoMirrored.Outlined.CallReceived
+    ClassificationKind.OUT -> Icons.AutoMirrored.Outlined.CallMade
+    ClassificationKind.BOTH -> Icons.Outlined.SwapVert
+}
+
+/**
+ * Card of a kind: tinted header (icon, title, "4 classifications · 37 movements", "+" adding one of that
+ * kind), then one row per classification with its initial, its movements and its amount.
+ */
+@Composable
+private fun KindCard(
+    kind: ClassificationKind,
+    rows: List<ClassificationUsage>,
+    money: (Long) -> String,
+    onAdd: () -> Unit,
+    onOpen: (Classification) -> Unit,
+    onEdit: (Classification) -> Unit,
+) {
+    val color = kindColor(kind)
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            // Header: soft gradient of the kind's color.
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.18f), color.copy(alpha = 0.04f))))
+                    .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(color.copy(alpha = 0.85f), color))),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(kindIcon(kind), null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(kindSectionTitle(kind)), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        pluralStringResource(R.plurals.n_classifications, rows.size, rows.size) + " · " +
+                            pluralCount(rows.sumOf { it.count }),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = onAdd,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = color.copy(alpha = 0.16f), contentColor = color),
+                ) { Icon(Icons.Outlined.Add, stringResource(R.string.new_classification)) }
+            }
+            if (rows.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.empty_kind_hint), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            rows.forEachIndexed { i, u ->
+                if (i > 0) HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ClassificationRow(u, color, money, onOpen = { onOpen(u.classification) }, onEdit = { onEdit(u.classification) })
+            }
+            if (rows.isNotEmpty()) Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** A classification: initial in a tinted circle, name, movements, amount (net for both kinds), edit. */
+@Composable
+private fun ClassificationRow(u: ClassificationUsage, color: Color, money: (Long) -> String, onOpen: () -> Unit, onEdit: () -> Unit) {
+    val c = u.classification
+    val t = u.totals
+    val (amount, amountColor) = when (c.kind) {
+        ClassificationKind.IN -> money(t.totalIn) to Cash.colors.income
+        ClassificationKind.OUT -> money(t.totalOut) to Cash.colors.expense
+        ClassificationKind.BOTH -> money(t.net) to (if (t.net >= 0) Cash.colors.income else Cash.colors.expense)
+    }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Text(c.name.trim().take(1).uppercase(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = color)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (c.kind == ClassificationKind.BOTH && (t.totalIn > 0 || t.totalOut > 0))
+                    pluralCount(u.count) + " · " + stringResource(R.string.in_out_detail, money(t.totalIn), money(t.totalOut))
+                else pluralCount(u.count),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(amount, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = amountColor, maxLines = 1)
+        IconButton(onClick = onEdit) {
+            Icon(Icons.Outlined.Edit, stringResource(R.string.edit), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+private fun kindSectionTitle(kind: ClassificationKind): Int = when (kind) {
+    ClassificationKind.IN -> R.string.section_kind_in
+    ClassificationKind.OUT -> R.string.section_kind_out
+    ClassificationKind.BOTH -> R.string.section_kind_both
 }
 
 @Composable
@@ -194,19 +325,16 @@ private fun ClassificationDialog(
                         )
                     }
                 }
-                if (initial.id != 0L) {
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                    }
-                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(initial.copy(name = name.trim(), kind = kind)) }, enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.save))
-            }
+            DialogActions(
+                onCancel = onDismiss,
+                onSave = { onSave(initial.copy(name = name.trim(), kind = kind)) },
+                saveEnabled = name.isNotBlank(),
+                onDelete = if (initial.id != 0L) ({ confirmDelete = true }) else null,
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -220,6 +348,27 @@ fun EventsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(factory = AppV
     ManageScaffold(stringResource(R.string.events), nav, { editing = Event(name = "", date = LocalDate.now()) }, stringResource(R.string.add)) {
         Text(stringResource(R.string.events_help), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Way to the simulations: plan an activity before it happens.
+        Surface(
+            onClick = { nav.simulations() },
+            shape = RoundedCornerShape(20.dp),
+            color = Cash.colors.accent.copy(alpha = 0.12f),
+            border = BorderStroke(1.dp, Cash.colors.accent.copy(alpha = 0.3f)),
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        ) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Cash.colors.accent), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Science, null, tint = Cash.colors.onAccent, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.simulate_activity), fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.simulations_subtitle), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+            }
+        }
         LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
             if (items.isEmpty()) item { EmptyState(stringResource(R.string.empty_events)) }
             items(items, key = { it.event.uid }) { t ->
@@ -325,18 +474,15 @@ private fun EventDialog(initial: Event, usedBy: Int, onDismiss: () -> Unit, onSa
                     }
                     Switch(closed, { closed = it })
                 }
-                if (initial.id != 0L) {
-                    TextButton(onClick = { confirmDelete = true }) {
-                        Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                    }
-                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(initial.copy(name = name.trim(), date = date, closed = closed)) }, enabled = name.isNotBlank()) {
-                Text(stringResource(R.string.save))
-            }
+            DialogActions(
+                onCancel = onDismiss,
+                onSave = { onSave(initial.copy(name = name.trim(), date = date, closed = closed)) },
+                saveEnabled = name.isNotBlank(),
+                onDelete = if (initial.id != 0L) ({ confirmDelete = true }) else null,
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

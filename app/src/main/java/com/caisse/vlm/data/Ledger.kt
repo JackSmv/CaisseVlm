@@ -220,3 +220,6 @@ fun eventTotals(event: Event, movements: List<Movement>): EventTotal {
 
 /** Years and months that hold movements (for the period picker). */
 fun activeMonths(movements: List<Movement>): Set<YearMonth> = movements.mapTo(HashSet()) { YearMonth.from(it.date) }
+
+/** How the journal gathers its lines: by date (month, or day inside one month), classification or activity. */
+enum class Grouping { DATE, CLASSIFICATION, EVENT }

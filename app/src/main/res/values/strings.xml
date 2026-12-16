@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Caisse VLM</string>
+    <string name="app_name" translatable="false">Caisse VLM</string>
     <string name="tab_home">Home</string>
     <string name="tab_journal">Cash book</string>
     <string name="tab_report">Report</string>
@@ -185,6 +185,34 @@
     <string name="by_year_title">By year</string>
     <string name="tap_to_open">Tap a bar or a line to open that period</string>
     <string name="nothing_this_period">Nothing for this period.</string>
+    <string name="export">Export</string>
+    <string name="export_help">Each year starts with the balance carried over from the year before.</string>
+    <string name="export_sheet_name">Caisse %1$d</string>
+    <string name="export_opening_label">Balance at 31/12/%1$d</string>
+    <string name="export_file_name">Caisse VLM %1$s.%2$s</string>
+    <string name="export_col_date">Date</string>
+    <string name="export_col_label">Description</string>
+    <string name="export_col_in">Income</string>
+    <string name="export_col_out">Expense</string>
+    <string name="export_col_balance">Balance</string>
+    <string name="total">Total</string>
+    <string name="export_done">Cash book exported.</string>
+    <string name="export_failed">Export failed.</string>
+    <string name="export_title">Export the cash book</string>
+    <string name="export_partial_help">Partial selection: the balance column only adds up the selected movements.</string>
+    <string name="export_format">Format</string>
+    <string name="format_xlsx">Excel (.xlsx)</string>
+    <string name="format_pdf">PDF</string>
+    <string name="export_years">Years</string>
+    <string name="export_note_classifications">Classifications: %1$s</string>
+    <string name="export_note_events">Activities: %1$s</string>
+    <string name="export_footer">%1$s · exported on %2$s</string>
+    <string name="pdf_title">Cash book %1$d</string>
+    <string name="pdf_brought_forward">Brought forward</string>
+    <string name="pdf_carried_forward">Carried forward</string>
+    <string name="pdf_page">Page %1$d / %2$d</string>
+    <string name="pdf_sign_president">President</string>
+    <string name="pdf_sign_treasurer">Treasurer</string>
     <plurals name="n_movements">
         <item quantity="one">%d movement</item>
         <item quantity="other">%d movements</item>
@@ -193,4 +221,92 @@
         <item quantity="one">%d movement without classification</item>
         <item quantity="other">%d movements without classification</item>
     </plurals>
+    <string name="group_by">Group by</string>
+    <string name="group_date">Date</string>
+    <string name="group_event">Activity</string>
+    <string name="share_in_out">In %1$s · Out %2$s</string>
+    <string name="export_all_selected">All (%1$d)</string>
+    <string name="export_none_selected">Nothing selected</string>
+    <string name="export_all_hint">Everything is selected. Open the list to choose.</string>
+    <plurals name="export_n_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="hint_title">Explanation</string>
+    <string name="hint_balance">Money in the cash box at the date shown: every income and expense up to that date, including the balances carried over from the old books.</string>
+    <string name="hint_selection">A classification or an activity is selected: this is its result (income − expenses) over the period. The cash balance does not apply to a selection.</string>
+    <string name="hint_summary">Opening balance: the money in the cash box at the start of the period (everything before it, plus the balances carried over). Closing balance = opening balance + income − expenses. When a classification or an activity is selected, only its result is shown: the cash balance does not apply to a selection.</string>
+    <string name="hint_timeline_months">Bars: income (left) and expenses (right) of each month. The scale on the left gives the amounts (k = thousand, M = million Ar). The percentages under the chart are the month\'s share of the year\'s income and of the year\'s expenses.</string>
+    <string name="hint_timeline_years">Bars: income and expenses of each year, all on the same scale (graduations at the top; k = thousand, M = million Ar). The percentage next to an amount is that year\'s share of the income (or expenses) of all the years.</string>
+    <string name="hint_share_in" formatted="false">Percentage = share of the classification in the total income of the period shown (and of the selected activity, if any). All the lines add up to 100 %.</string>
+    <string name="hint_share_out" formatted="false">Percentage = share of the classification in the total expenses of the period shown (and of the selected activity, if any). All the lines add up to 100 %.</string>
+    <string name="hint_home_top">The classifications that weigh the most over the period. Percentage = share of the classification in the period\'s total income, or in its total expenses.</string>
+    <string name="hint_by_event">For each activity of the period: its result (income − expenses), then its income and its expenses. Movements without an activity are not counted here.</string>
+    <string name="hint_journal_totals">Totals of the lines shown, after the filters, the search and the Income / Expenses choice. The balance after each line is shown only when no line of the period is hidden.</string>
+    <string name="hint_export_selection">A movement is exported only if its classification AND its activity are both selected. With a partial selection, the balance column only adds up the exported movements.</string>
+    <string name="all_lines">All the lines</string>
+    <string name="hint_grouping">Tap the levels in the order you want them to nest: the first one tapped is the outermost (number 1), the next ones go inside it. E.g. Classification then Date: each classification, then its months inside. Tap a level again to take it out; one always stays. Each group shows its number of movements, its share (of the income or expenses of the whole list, or of the group that contains it) and its result. Classification and activity groups open and close with a tap.</string>
+    <string name="group_by_default">Default</string>
+    <string name="groups_hint">Tap a group to open or close it</string>
+    <string name="collapse_all">Close all</string>
+    <string name="expand_all">Open all</string>
+    <string name="collapse">Close</string>
+    <string name="expand">Open</string>
+    <string name="share_of_group">%1$s of %2$s</string>
+    <string name="share_of_income">%1$s of income</string>
+    <string name="share_of_expenses">%1$s of expenses</string>
+    <string name="no_match">No match</string>
+    <string name="create_named">%1$s: “%2$s”</string>
+    <string name="section_kind_in">Income</string>
+    <string name="section_kind_out">Expenses</string>
+    <string name="section_kind_both">Income and expenses</string>
+    <string name="empty_kind_hint">Nothing here yet. Tap + to add one.</string>
+    <plurals name="n_classifications">
+        <item quantity="one">%d classification</item>
+        <item quantity="other">%d classifications</item>
+    </plurals>
+    <string name="more">More</string>
+    <string name="rename">Rename</string>
+    <string name="create">Create</string>
+    <string name="simulations">Simulations</string>
+    <string name="simulations_subtitle">Plan an activity: expected income, expenses and gain</string>
+    <string name="simulations_help">A simulation is a draft budget for an activity: write the income you expect (tickets, donations…) and the expenses (food, sound, transport…), each as quantity × unit amount, and see the expected gain. Simulations are shared with the other phones through the sheet (\"simulations\" tab), but they are never added to the cash book: no movement is created.</string>
+    <string name="simulate_activity">Simulate an activity</string>
+    <string name="new_simulation">New simulation</string>
+    <string name="empty_simulations">No simulation yet. Create one to plan a concert, a Vokatra, a trip…</string>
+    <string name="sim_name_hint">e.g. Christmas concert 2027</string>
+    <string name="sim_no_activity">Not linked to an activity</string>
+    <string name="sim_link_activity">Linked activity</string>
+    <string name="sim_link_help">Link the simulation to a real activity to compare the plan with what really came in and went out.</string>
+    <string name="sim_copy_real">Start from its real figures</string>
+    <string name="sim_copy_real_help">One line per classification, with what the activity really brought in and cost. You then adjust them.</string>
+    <string name="sim_badge">Simulation · shared, not in the cash book</string>
+    <string name="sim_expected_gain">Expected gain</string>
+    <string name="sim_expected_loss">Expected loss</string>
+    <string name="sim_gain">Gain</string>
+    <string name="sim_margin">Margin %1$s</string>
+    <string name="sim_hint">Expected gain = expected income − expected expenses. Margin = gain ÷ income: the part of what comes in that is kept. Under an income sold by the unit (quantity above 1), the break-even says how many must be sold for income to cover all the expenses, the other lines unchanged.</string>
+    <string name="sim_income">Expected income</string>
+    <string name="sim_expenses">Expected expenses</string>
+    <string name="sim_add_income">Add an income</string>
+    <string name="sim_add_expense">Add an expense</string>
+    <string name="sim_line_edit">Edit the line</string>
+    <string name="sim_empty_lines">No line yet. Tap + to add one.</string>
+    <string name="sim_in_hint">e.g. Tickets, donations, sale</string>
+    <string name="sim_out_hint">e.g. Food, sound system, transport</string>
+    <string name="sim_unit_amount">Unit amount</string>
+    <string name="sim_quantity">Quantity</string>
+    <string name="sim_qty_detail">%1$d × %2$s</string>
+    <string name="sim_break_even">Break-even: %1$d to cover the expenses</string>
+    <string name="sim_break_even_covered">Expenses already covered by the other income</string>
+    <string name="sim_vs_real">Plan vs real</string>
+    <string name="sim_vs_real_help">Planned: this simulation. Real: the movements of the linked activity in the cash book. Gap = real − planned, green when it is good news (more income, fewer expenses, better gain).</string>
+    <string name="sim_planned">Planned</string>
+    <string name="sim_real">Real</string>
+    <string name="sim_gap">Gap</string>
+    <string name="sim_duplicate">Duplicate (other scenario)</string>
+    <string name="sim_copy_name">%1$s (copy)</string>
+    <string name="sim_delete_title">Delete \"%1$s\"?</string>
+    <string name="sim_delete_text">Only this simulation is deleted; the cash book does not change.</string>
+    <string name="sync_outdated_script">The sheet\'s script is too old to share the simulations: they stay on this phone, queued. In the sheet, paste the new Code.gs then Deploy › Manage deployments › Edit › New version.</string>
 </resources>
