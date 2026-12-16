@@ -1,0 +1,1 @@
+# Règles ProGuard du projet
