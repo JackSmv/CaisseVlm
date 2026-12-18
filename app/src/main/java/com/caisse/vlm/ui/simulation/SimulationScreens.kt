@@ -1,5 +1,6 @@
 package com.caisse.vlm.ui.simulation
 
+import com.caisse.vlm.ui.components.Refreshable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Science
@@ -74,6 +76,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.caisse.vlm.R
 import com.caisse.vlm.data.Event
 import com.caisse.vlm.data.EventTotal
+import com.caisse.vlm.data.HistoryEntity
 import com.caisse.vlm.data.MovementType
 import com.caisse.vlm.data.SimLine
 import com.caisse.vlm.data.Simulation
@@ -121,27 +124,32 @@ fun SimulationsScreen(nav: Nav, viewModel: SimulationViewModel = viewModel(facto
     val unclassified = stringResource(R.string.unclassified)
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                ScreenHeader(stringResource(R.string.simulations), subtitle = stringResource(R.string.simulations_subtitle), onBack = { nav.back() }) {
-                    InfoHint(stringResource(R.string.simulations_help), title = stringResource(R.string.simulations))
-                }
-            }
-            if (sync.outdatedScript) {
+        Refreshable {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 item {
-                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.tertiaryContainer) {
-                        Text(stringResource(R.string.sync_outdated_script), Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    ScreenHeader(stringResource(R.string.simulations), subtitle = stringResource(R.string.simulations_subtitle), onBack = { nav.back() }) {
+                        InfoHint(stringResource(R.string.simulations_help), title = stringResource(R.string.simulations))
+                        RoundIconButton(onClick = { nav.history(HistoryEntity.SIMULATION) }) {
+                            Icon(Icons.Outlined.History, stringResource(R.string.history))
+                        }
                     }
                 }
-            }
-            if (simulations.isEmpty()) item { EmptyState(stringResource(R.string.empty_simulations)) }
-            items(simulations, key = { it.id }) { s ->
-                SimulationCard(s, facts.byUid(s.eventUid), money) { nav.simulation(s.id) }
+                if (sync.outdatedScript) {
+                    item {
+                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                            Text(stringResource(R.string.sync_outdated_script), Modifier.padding(12.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        }
+                    }
+                }
+                if (simulations.isEmpty()) item { EmptyState(stringResource(R.string.empty_simulations)) }
+                items(simulations, key = { it.id }) { s ->
+                    SimulationCard(s, facts.byUid(s.eventUid), money) { nav.simulation(s.id) }
+                }
             }
         }
         ExtendedFloatingActionButton(
@@ -291,51 +299,56 @@ fun SimulationScreen(nav: Nav, id: String, viewModel: SimulationViewModel = view
     val money: (Long, Boolean) -> String = { v, signed -> formatAriary(v, signed) }
     val event = facts.byUid(s.eventUid)
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            ScreenHeader(s.name, subtitle = stringResource(R.string.sim_badge), onBack = { nav.back() }) {
-                Box {
-                    RoundIconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.rename)) },
-                            leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
-                            onClick = { menu = false; renaming = true })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.sim_link_activity)) },
-                            leadingIcon = { Icon(Icons.Outlined.Event, null) },
-                            onClick = { menu = false; linking = true })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.sim_duplicate)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
-                            onClick = { menu = false; nav.simulation(viewModel.duplicate(s, copyName)) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = { menu = false; confirmDelete = true })
+    Refreshable {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                ScreenHeader(s.name, subtitle = stringResource(R.string.sim_badge), onBack = { nav.back() }) {
+                    Box {
+                        RoundIconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.more)) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) },
+                                leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
+                                onClick = { menu = false; renaming = true })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.sim_link_activity)) },
+                                leadingIcon = { Icon(Icons.Outlined.Event, null) },
+                                onClick = { menu = false; linking = true })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.history)) },
+                                leadingIcon = { Icon(Icons.Outlined.History, null) },
+                                onClick = { menu = false; nav.history(HistoryEntity.SIMULATION, s.id, s.name) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.sim_duplicate)) },
+                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
+                                onClick = { menu = false; nav.simulation(viewModel.duplicate(s, copyName)) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; confirmDelete = true })
+                        }
                     }
                 }
             }
-        }
-        item { GainHero(s, event, money) }
-        if (event != null) {
-            facts.real[event.uid]?.let { real -> item { PlanVsReal(s, real, money) } }
-        }
-        listOf(MovementType.IN, MovementType.OUT).forEach { side ->
-            item(key = "side-$side") {
-                SideCard(s, side, money, onAdd = { editingLine = SimLine(label = "", type = side, unitAmount = 0, position = s.nextPosition) }, onEdit = { editingLine = it })
+            item { GainHero(s, event, money) }
+            if (event != null) {
+                facts.real[event.uid]?.let { real -> item { PlanVsReal(s, real, money) } }
             }
-        }
-        val (changedAt, changedBy) = s.lastChange
-        if (changedBy.isNotBlank()) {
-            item {
-                Text(
-                    stringResource(R.string.last_change_by, changedBy, formatDate(
-                        java.time.Instant.ofEpochMilli(changedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                    )),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
+            listOf(MovementType.IN, MovementType.OUT).forEach { side ->
+                item(key = "side-$side") {
+                    SideCard(s, side, money, onAdd = { editingLine = SimLine(label = "", type = side, unitAmount = 0, position = s.nextPosition) }, onEdit = { editingLine = it })
+                }
+            }
+            val (changedAt, changedBy) = s.lastChange
+            if (changedBy.isNotBlank()) {
+                item {
+                    Text(
+                        stringResource(R.string.last_change_by, changedBy, formatDate(
+                            java.time.Instant.ofEpochMilli(changedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                        )),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
             }
         }
     }

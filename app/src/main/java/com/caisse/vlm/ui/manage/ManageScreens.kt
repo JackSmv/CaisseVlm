@@ -1,5 +1,18 @@
 package com.caisse.vlm.ui.manage
 
+import com.caisse.vlm.ui.components.PeriodDialog
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.caisse.vlm.data.DateFilter
+import com.caisse.vlm.data.EventSearch
+import com.caisse.vlm.ui.components.CollapsibleFilters
+import com.caisse.vlm.ui.components.Refreshable
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.SwapVert
@@ -37,6 +50,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -74,12 +88,14 @@ import com.caisse.vlm.R
 import com.caisse.vlm.data.Classification
 import com.caisse.vlm.data.ClassificationKind
 import com.caisse.vlm.data.Event
+import com.caisse.vlm.data.HistoryEntity
 import com.caisse.vlm.data.ViewFilter
 import com.caisse.vlm.ui.AppViewModelProvider
 import com.caisse.vlm.ui.Nav
 import com.caisse.vlm.ui.components.DialogActions
 import com.caisse.vlm.ui.components.EmptyState
 import com.caisse.vlm.ui.components.HIDDEN_AMOUNT
+import com.caisse.vlm.ui.components.RoundIconButton
 import com.caisse.vlm.ui.components.ScreenHeader
 import com.caisse.vlm.ui.components.Tag
 import com.caisse.vlm.ui.components.formatAriary
@@ -96,11 +112,17 @@ fun kindLabel(kind: ClassificationKind): Int = when (kind) {
 }
 
 @Composable
-private fun ManageScaffold(title: String, nav: Nav, onAdd: () -> Unit, addLabel: String, content: @Composable () -> Unit) {
+private fun ManageScaffold(
+    title: String, nav: Nav, history: HistoryEntity, onAdd: () -> Unit, addLabel: String, content: @Composable () -> Unit,
+) {
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            ScreenHeader(title, onBack = { nav.back() })
-            content()
+        Refreshable {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                ScreenHeader(title, onBack = { nav.back() }) {
+                    RoundIconButton(onClick = { nav.history(history) }) { Icon(Icons.Outlined.History, stringResource(R.string.history)) }
+                }
+                content()
+            }
         }
         ExtendedFloatingActionButton(
             onClick = onAdd, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text(addLabel) },
@@ -115,7 +137,7 @@ fun ClassificationsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(facto
     val hidden by viewModel.hideAmounts.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Classification?>(null) }
 
-    ManageScaffold(stringResource(R.string.classifications), nav, { editing = Classification(name = "", kind = ClassificationKind.BOTH, position = (items.maxOfOrNull { it.classification.position } ?: 0) + 1) },
+    ManageScaffold(stringResource(R.string.classifications), nav, HistoryEntity.CLASSIFICATION, { editing = Classification(name = "", kind = ClassificationKind.BOTH, position = (items.maxOfOrNull { it.classification.position } ?: 0) + 1) },
         stringResource(R.string.add)) {
         Text(stringResource(R.string.classifications_help), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -153,6 +175,7 @@ fun ClassificationsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(facto
             onDismiss = { editing = null },
             onSave = { viewModel.save(it); editing = null },
             onDelete = { viewModel.delete(c); editing = null },
+            onHistory = { editing = null; nav.history(HistoryEntity.CLASSIFICATION, c.uid, c.name) },
         )
     }
 }
@@ -291,6 +314,7 @@ private fun ClassificationDialog(
     onDismiss: () -> Unit,
     onSave: (Classification) -> Unit,
     onDelete: () -> Unit,
+    onHistory: () -> Unit,
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var kind by remember { mutableStateOf(initial.kind) }
@@ -307,7 +331,10 @@ private fun ClassificationDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (initial.id == 0L) R.string.new_classification else R.string.edit_classification)) },
+        title = {
+            DialogTitle(stringResource(if (initial.id == 0L) R.string.new_classification else R.string.edit_classification),
+                onHistory = onHistory.takeIf { initial.id != 0L })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -341,11 +368,16 @@ private fun ClassificationDialog(
 @Composable
 fun EventsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
     val items by viewModel.events.collectAsStateWithLifecycle()
+    val visible by viewModel.visibleEvents.collectAsStateWithLifecycle()
+    val search by viewModel.eventSearch.collectAsStateWithLifecycle()
+    val years by viewModel.eventYears.collectAsStateWithLifecycle()
     val hidden by viewModel.hideAmounts.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Event?>(null) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var pickPeriod by remember { mutableStateOf(false) }
     val money: (Long) -> String = { if (hidden) HIDDEN_AMOUNT else formatAriary(it) }
 
-    ManageScaffold(stringResource(R.string.events), nav, { editing = Event(name = "", date = LocalDate.now()) }, stringResource(R.string.add)) {
+    ManageScaffold(stringResource(R.string.events), nav, HistoryEntity.EVENT, { editing = Event(name = "", date = LocalDate.now()) }, stringResource(R.string.add)) {
         Text(stringResource(R.string.events_help), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Way to the simulations: plan an activity before it happens.
@@ -371,7 +403,12 @@ fun EventsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(factory = AppV
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
             if (items.isEmpty()) item { EmptyState(stringResource(R.string.empty_events)) }
-            items(items, key = { it.event.uid }) { t ->
+            else item {
+                EventFilters(search, years.first, years.second, showFilters, { showFilters = !showFilters },
+                    onText = viewModel::setEventText, onDates = viewModel::setEventDates, onPickPeriod = { pickPeriod = true })
+            }
+            if (items.isNotEmpty() && visible.isEmpty()) item { EmptyState(stringResource(R.string.events_no_result)) }
+            items(visible, key = { it.event.uid }) { t ->
                 Row(
                     Modifier.fillMaxWidth().clickable { nav.journal(ViewFilter(eventId = t.event.id)) }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -406,6 +443,15 @@ fun EventsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(factory = AppV
         }
     }
 
+    if (pickPeriod) {
+        PeriodDialog(
+            title = stringResource(R.string.events_period_title),
+            initial = search.dates as? DateFilter.Range,
+            onDismiss = { pickPeriod = false },
+            onPick = { viewModel.setEventDates(it); pickPeriod = false },
+        )
+    }
+
     editing?.let { e ->
         EventDialog(
             initial = e,
@@ -413,13 +459,16 @@ fun EventsScreen(nav: Nav, viewModel: ManageViewModel = viewModel(factory = AppV
             onDismiss = { editing = null },
             onSave = { viewModel.save(it); editing = null },
             onDelete = { viewModel.delete(e); editing = null },
+            onHistory = { editing = null; nav.history(HistoryEntity.EVENT, e.uid, e.name) },
         )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventDialog(initial: Event, usedBy: Int, onDismiss: () -> Unit, onSave: (Event) -> Unit, onDelete: () -> Unit) {
+private fun EventDialog(
+    initial: Event, usedBy: Int, onDismiss: () -> Unit, onSave: (Event) -> Unit, onDelete: () -> Unit, onHistory: () -> Unit,
+) {
     var name by remember { mutableStateOf(initial.name) }
     var date by remember { mutableStateOf(initial.date) }
     var closed by remember { mutableStateOf(initial.closed) }
@@ -454,7 +503,10 @@ private fun EventDialog(initial: Event, usedBy: Int, onDismiss: () -> Unit, onSa
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (initial.id == 0L) R.string.new_event else R.string.edit_event)) },
+        title = {
+            DialogTitle(stringResource(if (initial.id == 0L) R.string.new_event else R.string.edit_event),
+                onHistory = onHistory.takeIf { initial.id != 0L })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -485,4 +537,75 @@ private fun EventDialog(initial: Event, usedBy: Int, onDismiss: () -> Unit, onSa
             )
         },
     )
+}
+
+/** Title of an edit dialog, with a button to the item's history (existing items only). */
+@Composable
+private fun DialogTitle(title: String, onHistory: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f))
+        if (onHistory != null) {
+            IconButton(onClick = onHistory) { Icon(Icons.Outlined.History, stringResource(R.string.history)) }
+        }
+    }
+}
+
+/** Search field, always in sight, and the date filter folded under one line. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EventFilters(
+    search: EventSearch,
+    years: List<Int>,
+    someUndated: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onText: (String) -> Unit,
+    onDates: (DateFilter) -> Unit,
+    onPickPeriod: () -> Unit,
+) {
+    val dates = search.dates
+    val datesLabel = when (dates) {
+        DateFilter.All -> stringResource(R.string.filter_all_dates)
+        is DateFilter.Year -> dates.year.toString()
+        is DateFilter.Day -> formatDate(dates.date)
+        DateFilter.None -> stringResource(R.string.no_date)
+        is DateFilter.Range -> stringResource(R.string.events_period_value, formatDate(dates.from), formatDate(dates.to))
+    }
+    Column(Modifier.padding(top = 12.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = search.text,
+            onValueChange = onText,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.events_search)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            trailingIcon = if (search.text.isNotEmpty()) {
+                { IconButton(onClick = { onText("") }) { Icon(Icons.Outlined.Close, stringResource(R.string.clear)) } }
+            } else null,
+            singleLine = true,
+            shape = MaterialTheme.shapes.large,
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        )
+        CollapsibleFilters(expanded, onToggle, datesLabel, if (dates == DateFilter.All) 0 else 1) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = dates == DateFilter.All, onClick = { onDates(DateFilter.All) },
+                    label = { Text(stringResource(R.string.filter_all_dates)) })
+                years.forEach { y ->
+                    FilterChip(selected = dates == DateFilter.Year(y), onClick = { onDates(DateFilter.Year(y)) }, label = { Text("$y") })
+                }
+                if (someUndated) {
+                    FilterChip(selected = dates == DateFilter.None, onClick = { onDates(DateFilter.None) },
+                        label = { Text(stringResource(R.string.no_date)) })
+                }
+                FilterChip(
+                    selected = dates is DateFilter.Range, onClick = onPickPeriod,
+                    label = { Text(if (dates is DateFilter.Range) datesLabel else stringResource(R.string.events_period)) },
+                    leadingIcon = { Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp)) },
+                )
+            }
+        }
+    }
 }

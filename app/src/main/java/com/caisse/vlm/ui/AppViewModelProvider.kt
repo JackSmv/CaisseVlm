@@ -8,6 +8,7 @@ import com.caisse.vlm.CaisseApplication
 import com.caisse.vlm.data.CashRepository
 import com.caisse.vlm.ui.components.FilterOptionsViewModel
 import com.caisse.vlm.ui.edit.EditMovementViewModel
+import com.caisse.vlm.ui.history.HistoryViewModel
 import com.caisse.vlm.ui.home.HomeViewModel
 import com.caisse.vlm.ui.journal.JournalViewModel
 import com.caisse.vlm.ui.manage.ManageViewModel
@@ -28,5 +29,6 @@ object AppViewModelProvider {
         initializer { ManageViewModel(repository()) }
         initializer { FilterOptionsViewModel(repository()) }
         initializer { SimulationViewModel(repository()) }
+        initializer { HistoryViewModel(repository()) }
     }
 }

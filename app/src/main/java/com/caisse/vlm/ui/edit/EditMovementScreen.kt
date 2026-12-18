@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -64,9 +65,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.caisse.vlm.R
+import com.caisse.vlm.data.HistoryEntity
 import com.caisse.vlm.data.MovementType
 import com.caisse.vlm.ui.AppViewModelProvider
 import com.caisse.vlm.ui.Nav
+import com.caisse.vlm.ui.components.RoundIconButton
 import com.caisse.vlm.ui.components.ScreenHeader
 import com.caisse.vlm.ui.components.ThousandsTransformation
 import com.caisse.vlm.ui.components.formatDate
@@ -108,7 +111,13 @@ fun EditMovementScreen(
             ScreenHeader(
                 stringResource(if (form.existing == null) R.string.new_movement else R.string.edit_movement),
                 onBack = { nav.back() },
-            )
+            ) {
+                form.existing?.let { m ->
+                    RoundIconButton(onClick = { nav.history(HistoryEntity.MOVEMENT, m.uid, m.label) }) {
+                        Icon(Icons.Outlined.History, stringResource(R.string.history))
+                    }
+                }
+            }
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 val types = listOf(MovementType.IN, MovementType.OUT, MovementType.OPENING)

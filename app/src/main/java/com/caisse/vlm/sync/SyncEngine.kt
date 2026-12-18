@@ -6,12 +6,17 @@ import com.caisse.vlm.data.AppDatabase
 import com.caisse.vlm.data.Classification
 import com.caisse.vlm.data.ClassificationKind
 import com.caisse.vlm.data.Event
+import com.caisse.vlm.data.HistoryAction
+import com.caisse.vlm.data.HistoryEntity
+import com.caisse.vlm.data.HistoryFields
+import com.caisse.vlm.data.HistoryRecorder
 import com.caisse.vlm.data.Movement
 import com.caisse.vlm.data.MovementType
 import com.caisse.vlm.data.OutboxEntry
 import com.caisse.vlm.data.SettingsStore
 import com.caisse.vlm.data.SimulationSheet
 import com.caisse.vlm.data.SimulationStore
+import com.caisse.vlm.data.Simulation
 import com.caisse.vlm.i18n.L10n
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +74,7 @@ class SyncEngine(
     private val db: AppDatabase,
     private val settings: SettingsStore,
     private val simulations: SimulationStore,
+    private val history: HistoryRecorder = HistoryRecorder(db),
     private val api: SyncApi = HttpSyncApi(),
 ) {
     private val mutex = Mutex()
@@ -76,12 +82,14 @@ class SyncEngine(
     private val classificationDao = db.classificationDao()
     private val eventDao = db.eventDao()
     private val movementDao = db.movementDao()
+    private val historyDao = db.historyDao()
 
     private val _status = MutableStateFlow(SyncStatus(lastSyncAt = settings.lastSyncAt))
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
     val pendingCount: Flow<Int> = outbox.observeCount()
 
-    suspend fun hasPending(): Boolean = outbox.all().isNotEmpty()
+    /** Changes to send, or a new name of this phone the sheet does not know yet. */
+    suspend fun hasPending(): Boolean = outbox.all().isNotEmpty() || settings.sentDeviceName != settings.deviceName.value
 
     suspend fun sync(): SyncResult = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -95,10 +103,11 @@ class SyncEngine(
                 val changes = JSONArray()
                 pending.forEach { e -> buildChange(e)?.let(changes::put) }
 
+                val deviceName = settings.deviceName.value
                 val request = JSONObject()
                     .put("key", config.secret)
                     .put("deviceId", settings.deviceId)
-                    .put("deviceName", settings.deviceName.value)
+                    .put("deviceName", deviceName)
                     .put("since", settings.lastRev)
                     .put("changes", changes)
                 val response = api.exchange(config.scriptUrl, request)
@@ -112,9 +121,14 @@ class SyncEngine(
                     .forEach { outbox.remove(it.entity, it.uid, it.queuedAt) }
                 if (!outdated) simulations.linesUploaded = true
                 val received = applyRemote(rows)
+                // Phones renamed since: their new name in the history.
+                response.optJSONObject("devices")?.let { devices ->
+                    devices.keys().forEach { id -> devices.optString(id).takeIf { it.isNotBlank() }?.let { historyDao.renameDevice(id, it) } }
+                }
 
                 settings.lastRev = response.getLong("rev")
                 settings.initialUploadDone = true
+                settings.sentDeviceName = deviceName
                 settings.lastSyncAt = System.currentTimeMillis()
                 _status.value = SyncStatus(lastSyncAt = settings.lastSyncAt, outdatedScript = outdated)
                 SyncResult.Success(pending.size, received, outdated)
@@ -201,22 +215,44 @@ class SyncEngine(
     private suspend fun applySimulation(r: Remote): Boolean {
         val local = simulations.byId(r.uid)
         if (!shouldApply(SyncTables.SIMULATIONS, r, local?.updatedAt)) return false
-        if (r.deleted) return local?.let { simulations.remove(it.id); true } ?: false
+        if (r.deleted) return local?.let {
+            simulations.remove(it.id)
+            recordSimulation(r, it, null)
+            true
+        } ?: false
         // Only the simulation itself: its lines keep their own versions.
         val s = SimulationSheet.simulationFromRow(r.json, r.uid, r.updatedAt, r.device, local?.lines.orEmpty()) ?: return false
         simulations.put(s)
+        recordSimulation(r, local, s)
         return true
     }
 
     private suspend fun applySimulationLine(r: Remote): Boolean {
         val local = simulations.line(r.uid)?.second
         if (!shouldApply(SyncTables.SIMULATION_LINES, r, local?.updatedAt)) return false
-        if (r.deleted) return local?.let { simulations.removeLine(it.id); true } ?: false
+        if (r.deleted) return local?.let {
+            val owner = simulations.line(it.id)?.first
+            simulations.removeLine(it.id)
+            owner?.let { s -> recordSimulation(r, s, s.withoutLine(it.id), lineOnly = true) }
+            true
+        } ?: false
         val (simulationUid, line) = SimulationSheet.lineFromRow(r.json, r.uid, r.updatedAt, r.device) ?: return false
         // A line of a simulation deleted on this phone stays deleted.
-        if (simulations.byId(simulationUid) == null) return false
+        val owner = simulations.byId(simulationUid) ?: return false
         simulations.putLine(simulationUid, line)
+        recordSimulation(r, owner, owner.withLine(line), lineOnly = true)
         return true
+    }
+
+    /** History of a simulation changed on another phone (a line change is a modification of its simulation). */
+    private suspend fun recordSimulation(r: Remote, before: Simulation?, after: Simulation?, lineOnly: Boolean = false) {
+        val s = after ?: before ?: return
+        history.recordChanges(
+            HistoryEntity.SIMULATION, s.id, s.name,
+            if (lineOnly) HistoryAction.UPDATE else HistoryRecorder.actionOf(before != null, after != null),
+            HistoryFields.simulationChanges(before, history.eventName(before?.eventUid), after, history.eventName(after?.eventUid)),
+            r.device, r.deviceId, r.updatedAt, remote = true,
+        )
     }
 
     private class Remote(val json: JSONObject) {
@@ -224,6 +260,7 @@ class SyncEngine(
         val deleted: Boolean = json.optBoolean("supprime")
         val updatedAt: Long = json.optLong("maj_ms")
         val device: String = json.optString("appareil")
+        val deviceId: String = json.optString("appareil_id")
 
         fun str(key: String) = json.optString(key).takeIf { it.isNotEmpty() && it != "null" }
 
@@ -245,7 +282,11 @@ class SyncEngine(
     private suspend fun applyClassification(r: Remote): Boolean {
         val local = classificationDao.byUid(r.uid)
         if (!shouldApply(SyncTables.CLASSIFICATIONS, r, local?.updatedAt)) return false
-        if (r.deleted) return local?.let { classificationDao.delete(it); true } ?: false
+        if (r.deleted) return local?.let {
+            classificationDao.delete(it)
+            history.record(HistoryEntity.CLASSIFICATION, it.uid, it.name, HistoryFields.classification(it), null, r.device, r.deviceId, r.updatedAt, true)
+            true
+        } ?: false
         val c = Classification(
             id = local?.id ?: 0,
             name = r.str("nom") ?: return false,
@@ -254,13 +295,19 @@ class SyncEngine(
             uid = r.uid, updatedAt = r.updatedAt, updatedBy = r.device,
         )
         if (local == null) classificationDao.insert(c) else classificationDao.update(c)
+        history.record(HistoryEntity.CLASSIFICATION, c.uid, c.name, local?.let(HistoryFields::classification),
+            HistoryFields.classification(c), r.device, r.deviceId, r.updatedAt, true)
         return true
     }
 
     private suspend fun applyEvent(r: Remote): Boolean {
         val local = eventDao.byUid(r.uid)
         if (!shouldApply(SyncTables.EVENTS, r, local?.updatedAt)) return false
-        if (r.deleted) return local?.let { eventDao.delete(it); true } ?: false
+        if (r.deleted) return local?.let {
+            eventDao.delete(it)
+            history.record(HistoryEntity.EVENT, it.uid, it.name, HistoryFields.event(it), null, r.device, r.deviceId, r.updatedAt, true)
+            true
+        } ?: false
         val e = Event(
             id = local?.id ?: 0,
             name = r.str("nom") ?: return false,
@@ -269,29 +316,35 @@ class SyncEngine(
             uid = r.uid, updatedAt = r.updatedAt, updatedBy = r.device,
         )
         if (local == null) eventDao.insert(e) else eventDao.update(e)
+        history.record(HistoryEntity.EVENT, e.uid, e.name, local?.let(HistoryFields::event), HistoryFields.event(e), r.device, r.deviceId, r.updatedAt, true)
         return true
     }
 
     private suspend fun applyMovement(r: Remote): Boolean {
         val local = movementDao.byUid(r.uid)
         if (!shouldApply(SyncTables.MOVEMENTS, r, local?.updatedAt)) return false
-        if (r.deleted) return local?.let { movementDao.deleteById(it.id); true } ?: false
+        val before = local?.let { history.snapshot(it) }
+        if (r.deleted) return local?.let {
+            movementDao.deleteById(it.id)
+            history.record(HistoryEntity.MOVEMENT, it.uid, it.label, before, null, r.device, r.deviceId, r.updatedAt, true)
+            true
+        } ?: false
         val date = r.str("date")?.let { parseDate(it) } ?: return false
         val type = runCatching { MovementType.valueOf(r.str("type") ?: "") }.getOrNull() ?: return false
         val amount = toAriary(r.json.opt(if (type == MovementType.OUT) "sortie" else "entree")) ?: return false
-        movementDao.upsert(
-            Movement(
-                id = local?.id ?: 0,
-                date = date,
-                label = r.str("libelle") ?: "",
-                type = type,
-                amount = amount,
-                classificationId = r.str("classification_uid")?.let { classificationDao.byUid(it)?.id },
-                eventId = r.str("activite_uid")?.let { eventDao.byUid(it)?.id },
-                createdAt = r.json.optLong("cree_ms").takeIf { it > 0 } ?: local?.createdAt ?: r.updatedAt,
-                uid = r.uid, updatedAt = r.updatedAt, updatedBy = r.device,
-            )
+        val m = Movement(
+            id = local?.id ?: 0,
+            date = date,
+            label = r.str("libelle") ?: "",
+            type = type,
+            amount = amount,
+            classificationId = r.str("classification_uid")?.let { classificationDao.byUid(it)?.id },
+            eventId = r.str("activite_uid")?.let { eventDao.byUid(it)?.id },
+            createdAt = r.json.optLong("cree_ms").takeIf { it > 0 } ?: local?.createdAt ?: r.updatedAt,
+            uid = r.uid, updatedAt = r.updatedAt, updatedBy = r.device,
         )
+        movementDao.upsert(m)
+        history.record(HistoryEntity.MOVEMENT, m.uid, m.label, before, history.snapshot(m), r.device, r.deviceId, r.updatedAt, true)
         return true
     }
 

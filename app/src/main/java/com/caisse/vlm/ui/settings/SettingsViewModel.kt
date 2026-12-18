@@ -16,7 +16,7 @@ class SettingsViewModel(private val repo: CashRepository) : ViewModel() {
     val pendingCount: StateFlow<Int> = repo.sync.pendingCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     val deviceName: StateFlow<String> = repo.settings.deviceName
 
-    fun setDeviceName(name: String) = repo.settings.setDeviceName(name)
+    fun setDeviceName(name: String) = viewModelScope.launch { repo.renameDevice(name) }
 
     /** Connects to a sheet (or disconnects with an empty config), then syncs right away. */
     fun connect(config: SyncConfig, onResult: (SyncResult) -> Unit) {

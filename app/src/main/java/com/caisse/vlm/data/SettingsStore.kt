@@ -76,6 +76,11 @@ class SettingsStore(context: Context) {
         set(v) = prefs.edit { putLong(KEY_LAST_REV, v) }
 
     /** True once all local data has been uploaded at least once. */
+    /** Name of this phone at the last successful sync: a different one must be sent (the sheet renames it). */
+    var sentDeviceName: String?
+        get() = prefs.getString(KEY_SENT_DEVICE_NAME, null)
+        set(v) = prefs.edit { putString(KEY_SENT_DEVICE_NAME, v) }
+
     var initialUploadDone: Boolean
         get() = prefs.getBoolean(KEY_INITIAL_UPLOAD, false)
         set(v) = prefs.edit { putBoolean(KEY_INITIAL_UPLOAD, v) }
@@ -142,6 +147,7 @@ class SettingsStore(context: Context) {
         const val KEY_INITIAL_UPLOAD = "sync_initial_upload"
         const val KEY_LAST_SYNC_AT = "sync_last_at"
         const val KEY_SEEDED = "seeded"
+        const val KEY_SENT_DEVICE_NAME = "sync_sent_device_name"
         const val KEY_HIDE_AMOUNTS = "hide_amounts"
         const val KEY_PERIOD = "period"
     }

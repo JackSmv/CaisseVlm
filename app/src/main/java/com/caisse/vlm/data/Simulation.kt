@@ -270,6 +270,15 @@ class SimulationStore(context: Context) {
     @Synchronized
     fun removeLine(lineId: String) = write(_all.value.map { it.withoutLine(lineId) })
 
+    /** This phone was renamed: its name on the simulations and lines it changed last. */
+    @Synchronized
+    fun renameDevice(old: String, new: String) = write(_all.value.map { s ->
+        s.copy(
+            updatedBy = if (s.updatedBy == old) new else s.updatedBy,
+            lines = s.lines.map { if (it.updatedBy == old) it.copy(updatedBy = new) else it },
+        )
+    })
+
     private fun write(list: List<Simulation>) {
         val sorted = list.sortedByDescending { it.lastChange.first }
         prefs.edit { putString(KEY, SimulationJson.encode(sorted)) }
