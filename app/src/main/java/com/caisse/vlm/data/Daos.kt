@@ -34,6 +34,9 @@ interface ClassificationDao {
 
     @Query("SELECT COUNT(*) FROM classifications")
     suspend fun count(): Int
+
+    @Query("UPDATE classifications SET updatedBy = :new WHERE updatedBy = :old")
+    suspend fun renameDevice(old: String, new: String)
 }
 
 @Dao
@@ -58,6 +61,9 @@ interface EventDao {
 
     @Delete
     suspend fun delete(e: Event)
+
+    @Query("UPDATE events SET updatedBy = :new WHERE updatedBy = :old")
+    suspend fun renameDevice(old: String, new: String)
 }
 
 @Dao
@@ -91,6 +97,9 @@ interface MovementDao {
 
     @Query("UPDATE movements SET updatedAt = :at WHERE eventId = :eventId")
     suspend fun touchWithEvent(eventId: Long, at: Long)
+
+    @Query("UPDATE movements SET updatedBy = :new WHERE updatedBy = :old")
+    suspend fun renameDevice(old: String, new: String)
 }
 
 @Dao

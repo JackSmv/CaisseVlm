@@ -23,8 +23,19 @@ class CashRepository(
     private val eventDao = db.eventDao()
     private val movementDao = db.movementDao()
     private val outbox = db.outboxDao()
+    private val history = HistoryRecorder(db)
 
-    val sync = SyncEngine(db, settings, simulations)
+    val sync = SyncEngine(db, settings, simulations, history)
+
+    /** Changes of every item, newest first; of one kind ([entity]) or of one item ([uid]) when given. */
+    fun history(entity: HistoryEntity?, uid: String?): Flow<List<HistoryEntry>> {
+        val dao = db.historyDao()
+        return when {
+            entity == null -> dao.observeAll()
+            uid == null -> dao.observeEntity(entity)
+            else -> dao.observeItem(entity, uid)
+        }
+    }
 
     val classifications: Flow<List<Classification>> = classificationDao.observeAll()
     val events: Flow<List<Event>> = eventDao.observeAll()
@@ -57,11 +68,53 @@ class CashRepository(
 
     suspend fun movement(id: Long): Movement? = movementDao.byId(id)
 
+    /**
+     * Once: the history written here before the phone id was kept gets it, and the names this phone had
+     * then are replaced by its current one (also on what it changed last).
+     */
+    suspend fun repairDeviceNames() {
+        val historyDao = db.historyDao()
+        val oldNames = historyDao.legacyLocalDevices()
+        if (oldNames.isEmpty()) return
+        val current = settings.deviceName.value
+        db.withTransaction {
+            historyDao.adoptLocal(settings.deviceId)
+            historyDao.renameDevice(settings.deviceId, current)
+            oldNames.filter { it != current && it.isNotBlank() }.forEach { old ->
+                movementDao.renameDevice(old, current)
+                classificationDao.renameDevice(old, current)
+                eventDao.renameDevice(old, current)
+            }
+        }
+        oldNames.filter { it != current && it.isNotBlank() }.forEach { simulations.renameDevice(it, current) }
+    }
+
+    /**
+     * Renames this phone: its name is replaced on what it changed last and in its history, here; then a sync
+     * lets the sheet rewrite it on all its rows and journal lines, and pass it on to the other phones.
+     */
+    suspend fun renameDevice(name: String) {
+        val old = settings.deviceName.value
+        settings.setDeviceName(name)
+        val new = settings.deviceName.value
+        if (new == old) return
+        db.withTransaction {
+            movementDao.renameDevice(old, new)
+            classificationDao.renameDevice(old, new)
+            eventDao.renameDevice(old, new)
+            db.historyDao().renameDevice(settings.deviceId, new)
+        }
+        simulations.renameDevice(old, new)
+        onLocalChange()
+    }
+
     suspend fun saveMovement(m: Movement): Long {
         val stamped = m.copy(updatedAt = System.currentTimeMillis(), updatedBy = device)
         val id = db.withTransaction {
+            val before = (if (m.id != 0L) movementDao.byId(m.id) else null)?.let { history.snapshot(it) }
             val id = movementDao.upsert(stamped).let { if (it == -1L) stamped.id else it }
             queue(SyncTables.MOVEMENTS, stamped.uid)
+            history.record(HistoryEntity.MOVEMENT, stamped.uid, stamped.label, before, history.snapshot(stamped), device, settings.deviceId, stamped.updatedAt)
             id
         }
         onLocalChange()
@@ -70,8 +123,10 @@ class CashRepository(
 
     suspend fun deleteMovement(m: Movement) {
         db.withTransaction {
+            val before = (movementDao.byId(m.id) ?: m).let { history.snapshot(it) }
             movementDao.deleteById(m.id)
             queue(SyncTables.MOVEMENTS, m.uid, SyncTables.DELETE)
+            history.record(HistoryEntity.MOVEMENT, m.uid, m.label, before, null, device, settings.deviceId, System.currentTimeMillis())
         }
         onLocalChange()
     }
@@ -79,8 +134,11 @@ class CashRepository(
     suspend fun saveClassification(c: Classification) {
         val stamped = c.copy(updatedAt = System.currentTimeMillis(), updatedBy = device)
         db.withTransaction {
+            val before = if (stamped.id == 0L) null else classificationDao.byId(stamped.id)
             if (stamped.id == 0L) classificationDao.insert(stamped) else classificationDao.update(stamped)
             queue(SyncTables.CLASSIFICATIONS, stamped.uid)
+            history.record(HistoryEntity.CLASSIFICATION, stamped.uid, stamped.name, before?.let(HistoryFields::classification),
+                HistoryFields.classification(stamped), device, settings.deviceId, stamped.updatedAt)
         }
         onLocalChange()
     }
@@ -93,6 +151,7 @@ class CashRepository(
             classificationDao.delete(c)
             uids.forEach { queue(SyncTables.MOVEMENTS, it) }
             queue(SyncTables.CLASSIFICATIONS, c.uid, SyncTables.DELETE)
+            history.record(HistoryEntity.CLASSIFICATION, c.uid, c.name, HistoryFields.classification(c), null, device, settings.deviceId, System.currentTimeMillis())
         }
         onLocalChange()
     }
@@ -100,8 +159,11 @@ class CashRepository(
     suspend fun saveEvent(e: Event) {
         val stamped = e.copy(updatedAt = System.currentTimeMillis(), updatedBy = device)
         db.withTransaction {
+            val before = if (stamped.id == 0L) null else eventDao.byId(stamped.id)
             if (stamped.id == 0L) eventDao.insert(stamped) else eventDao.update(stamped)
             queue(SyncTables.EVENTS, stamped.uid)
+            history.record(HistoryEntity.EVENT, stamped.uid, stamped.name, before?.let(HistoryFields::event),
+                HistoryFields.event(stamped), device, settings.deviceId, stamped.updatedAt)
         }
         onLocalChange()
     }
@@ -126,6 +188,11 @@ class CashRepository(
             lines = s.lines.map { if (it.id in changed) it.copy(updatedAt = now, updatedBy = device) else it },
         )
         simulations.put(stamped)
+        history.recordChanges(
+            HistoryEntity.SIMULATION, s.id, s.name, HistoryRecorder.actionOf(before != null, true),
+            HistoryFields.simulationChanges(before, history.eventName(before?.eventUid), stamped, history.eventName(stamped.eventUid)),
+            device, settings.deviceId, now,
+        )
         // The sheet's row of the simulation shows the totals: sent again (same version) when a line changes.
         queue(SyncTables.SIMULATIONS, s.id)
         // A new name is also written on the lines' rows of the sheet.
@@ -139,6 +206,10 @@ class CashRepository(
     suspend fun deleteSimulation(id: String) {
         val s = simulations.byId(id) ?: return
         simulations.remove(id)
+        history.recordChanges(
+            HistoryEntity.SIMULATION, id, s.name, HistoryAction.DELETE,
+            HistoryFields.simulationChanges(s, history.eventName(s.eventUid), null, null), device, settings.deviceId, System.currentTimeMillis(),
+        )
         s.lines.forEach { queue(SyncTables.SIMULATION_LINES, it.id, SyncTables.DELETE) }
         queue(SyncTables.SIMULATIONS, id, SyncTables.DELETE)
         onLocalChange()
@@ -151,6 +222,7 @@ class CashRepository(
             eventDao.delete(e)
             uids.forEach { queue(SyncTables.MOVEMENTS, it) }
             queue(SyncTables.EVENTS, e.uid, SyncTables.DELETE)
+            history.record(HistoryEntity.EVENT, e.uid, e.name, HistoryFields.event(e), null, device, settings.deviceId, System.currentTimeMillis())
         }
         onLocalChange()
     }

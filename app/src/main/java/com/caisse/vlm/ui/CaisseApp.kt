@@ -60,12 +60,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.caisse.vlm.R
+import com.caisse.vlm.data.HistoryEntity
 import com.caisse.vlm.data.MovementType
 import com.caisse.vlm.data.Period
 import com.caisse.vlm.data.ViewFilter
 import com.caisse.vlm.ui.components.PageBackground
 import com.caisse.vlm.ui.components.movementColor
 import com.caisse.vlm.ui.edit.EditMovementScreen
+import com.caisse.vlm.ui.history.HistoryScreen
 import com.caisse.vlm.ui.home.HomeScreen
 import com.caisse.vlm.ui.journal.JournalScreen
 import com.caisse.vlm.ui.manage.ClassificationsScreen
@@ -100,6 +102,12 @@ class Nav(private val nav: NavHostController) {
     fun events() = nav.navigate("events")
     fun simulations() = nav.navigate("simulations")
     fun simulation(id: String) = nav.navigate("simulation/$id")
+
+    /** Changes of everything, of one kind ([entity]) or of one item ([uid], shown as [title]). */
+    fun history(entity: HistoryEntity? = null, uid: String? = null, title: String? = null) = nav.navigate(
+        "history?entity=${entity?.name.orEmpty()}&uid=${android.net.Uri.encode(uid.orEmpty())}" +
+            "&title=${android.net.Uri.encode(title.orEmpty())}"
+    )
     fun back() = nav.popBackStack()
 }
 
@@ -160,6 +168,20 @@ fun CaisseApp() {
                 composable("events") { EventsScreen(nav) }
                 composable("simulations") { SimulationsScreen(nav) }
                 composable("simulation/{id}") { entry -> SimulationScreen(nav, entry.arguments?.getString("id").orEmpty()) }
+                composable(
+                    "history?entity={entity}&uid={uid}&title={title}",
+                    arguments = listOf("entity", "uid", "title").map { name ->
+                        navArgument(name) { type = NavType.StringType; defaultValue = "" }
+                    },
+                ) { entry ->
+                    val args = entry.arguments
+                    HistoryScreen(
+                        nav,
+                        entity = HistoryEntity.entries.firstOrNull { it.name == args?.getString("entity") },
+                        uid = args?.getString("uid")?.takeIf { it.isNotEmpty() },
+                        itemTitle = args?.getString("title")?.takeIf { it.isNotEmpty() },
+                    )
+                }
             }
             if (topLevel) {
                 BottomBar(

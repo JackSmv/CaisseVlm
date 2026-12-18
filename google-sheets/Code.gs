@@ -366,6 +366,7 @@ function sync_(req) {
   let applied = 0;
   let rejected = 0;
   const table = (name) => tables[name] || (tables[name] = loadTable_(ss, name));
+  rev = renameDevice_(ss, props, deviceId, deviceName, rev, table);
 
   (req.changes || []).forEach((c) => {
     if (!TABLES[c.table] || !c.uid) return;
@@ -400,7 +401,48 @@ function sync_(req) {
       .filter((r) => Number(r[t.col.rev] || 0) > since && String(r[t.col.appareil_id]) !== deviceId)
       .map((r) => toObject_(t, r));
   });
-  return { ok: true, rev: rev, applied: applied, rejected: rejected, rows: rows };
+  // Current name of every phone: the app renames the phones in its history.
+  const devices = JSON.parse(props.getProperty('devices') || '{}');
+  return { ok: true, rev: rev, applied: applied, rejected: rejected, rows: rows, devices: devices };
+}
+
+/**
+ * A phone that changed its name: the new name is written on all its rows (every tab) and on its lines of
+ * the "journal" tab. Its rows get a new "rev", so the other phones receive the new name at their next sync.
+ * Done once per name (Script Properties "devices": id -> last known name).
+ */
+function renameDevice_(ss, props, deviceId, deviceName, rev, table) {
+  if (!deviceId) return rev;
+  const devices = JSON.parse(props.getProperty('devices') || '{}');
+  if (devices[deviceId] === deviceName) return rev;
+  Object.keys(TABLES).forEach((name) => {
+    const t = table(name);
+    t.values.forEach((r) => {
+      if (String(r[t.col.appareil_id]) === deviceId && String(r[t.col.appareil]) !== deviceName) {
+        r[t.col.appareil] = deviceName;
+        r[t.col.rev] = ++rev;
+        t.dirty = true;
+      }
+    });
+  });
+  const journal = ss.getSheetByName(JOURNAL);
+  if (journal && journal.getLastRow() > 1) {
+    const nameCol = JOURNAL_HEADERS.indexOf('appareil') + 1;
+    const n = journal.getLastRow() - 1;
+    // Columns "appareil" and "appareil_id", side by side.
+    const values = journal.getRange(2, nameCol, n, 2).getValues();
+    let changed = false;
+    values.forEach((r) => {
+      if (String(r[1]) === deviceId && String(r[0]) !== deviceName) {
+        r[0] = deviceName;
+        changed = true;
+      }
+    });
+    if (changed) journal.getRange(2, nameCol, n, 1).setValues(values.map((r) => [r[0]]));
+  }
+  devices[deviceId] = deviceName;
+  props.setProperty('devices', JSON.stringify(devices));
+  return rev;
 }
 
 /** Writes (or overwrites) a row; [data] null keeps the business columns (deletion). */

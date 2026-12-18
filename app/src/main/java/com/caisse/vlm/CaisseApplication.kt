@@ -36,6 +36,7 @@ class CaisseApplication : Application() {
         ThemeStore.init(this)
         appScope.launch {
             repository.seedIfNeeded()
+            repository.repairDeviceNames()
             if (BuildConfig.SANDBOX) DemoData.fillIfEmpty(database)
         }
         if (repository.settings.syncConfig.value.isConfigured) {

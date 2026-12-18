@@ -1,6 +1,15 @@
 package com.caisse.vlm.ui.journal
 
+import com.caisse.vlm.ui.components.ScrollToTopButton
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.caisse.vlm.ui.components.CollapsibleFilters
+import com.caisse.vlm.ui.components.periodLabel
+import com.caisse.vlm.ui.components.label
+import com.caisse.vlm.data.ViewFilter
 import androidx.compose.material.icons.outlined.FileDownload
+import com.caisse.vlm.data.HistoryEntity
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -94,6 +103,7 @@ fun JournalScreen(
     val money: (Long, Boolean) -> String = { v, signed -> if (hidden) HIDDEN_AMOUNT else formatAriary(v, signed) }
 
     var showExport by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     val exporter = rememberJournalExporter(viewModel)
     if (showExport) {
         JournalExportDialog(
@@ -109,91 +119,113 @@ fun JournalScreen(
         )
     }
 
-    Refreshable {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                ScreenHeader(
-                    stringResource(R.string.tab_journal),
-                    subtitle = stringResource(R.string.journal_subtitle),
-                    onBack = if (request != null) ({ nav.back() }) else null,
-                ) {
-                    RoundIconButton(onClick = { showExport = true }) {
-                        Icon(Icons.Outlined.FileDownload, stringResource(R.string.export_title))
-                    }
-                }
-            }
-            item { FilterBar(view, viewModel::setView, grouping = grouping, onToggleGrouping = viewModel::toggleGrouping, onResetGrouping = viewModel::resetGrouping) }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = viewModel::setQuery,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.search_hint)) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        { IconButton(onClick = { viewModel.setQuery("") }) { Icon(Icons.Outlined.Close, stringResource(R.string.clear)) } }
-                    } else null,
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.large,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                )
-            }
-            item {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val choices = listOf(null to R.string.filter_all_types, MovementType.IN to R.string.filter_in,
-                        MovementType.OUT to R.string.filter_out)
-                    choices.forEachIndexed { i, (t, label) ->
-                        SegmentedButton(selected = type == t, onClick = { viewModel.setType(t) },
-                            shape = SegmentedButtonDefaults.itemShape(i, choices.size),
-                            label = { Text(stringResource(label), maxLines = 1) })
-                    }
-                }
-            }
-            item { TotalsStrip(state.totals, state.count, money) }
-            if (state.loaded && state.count == 0) {
-                item { EmptyState(stringResource(R.string.empty_filtered)) }
-            }
-            if (foldable.isNotEmpty()) {
-                item(key = "fold") {
-                    val allOpen = foldable.all(::isOpen)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.groups_hint), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = {
-                            val keys = foldable.map { it.key }
-                            opened = if (allOpen) emptyList() else keys
-                            closed = if (allOpen) keys else emptyList()
-                        }) {
-                            Icon(if (allOpen) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(if (allOpen) R.string.collapse_all else R.string.expand_all))
+    val listState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+        Refreshable {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    ScreenHeader(
+                        stringResource(R.string.tab_journal),
+                        subtitle = stringResource(R.string.journal_subtitle),
+                        onBack = if (request != null) ({ nav.back() }) else null,
+                    ) {
+                        RoundIconButton(onClick = { nav.history(HistoryEntity.MOVEMENT) }) {
+                            Icon(Icons.Outlined.History, stringResource(R.string.history))
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        RoundIconButton(onClick = { showExport = true }) {
+                            Icon(Icons.Outlined.FileDownload, stringResource(R.string.export_title))
                         }
                     }
                 }
-            }
-            // One card per outermost group; inner levels nest inside it with a guide line per level.
-            state.groups.forEachIndexed { i, group ->
-                item(key = group.key) {
-                    SectionCard(contentPadding = 10.dp) {
-                        GroupTree(group, emptyList(), first = true, isOpen = ::isOpen, toggle = ::toggle, money = money) { lines, ancestors ->
-                            lines.forEach { line ->
-                                Nested(ancestors) {
-                                    MovementRow(
-                                        movement = line.movement,
-                                        classificationName = line.movement.classificationId?.let { state.classifications[it]?.name },
-                                        eventName = line.movement.eventId?.let { state.events[it]?.name },
-                                        onClick = { nav.editMovement(line.movement.id) },
-                                        balanceAfter = line.balanceAfter.takeIf { state.showBalance },
-                                        hidden = hidden,
-                                    )
+                item {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = viewModel::setQuery,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(stringResource(R.string.search_hint)) },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            { IconButton(onClick = { viewModel.setQuery("") }) { Icon(Icons.Outlined.Close, stringResource(R.string.clear)) } }
+                        } else null,
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.large,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    )
+                }
+                // Period, classification, activity, type and grouping: folded away, summed up on one line.
+                item {
+                    val unclassified = stringResource(R.string.unclassified)
+                    val summary = listOfNotNull(
+                        periodLabel(view.period),
+                        view.classificationId?.let { id -> if (id == ViewFilter.UNCLASSIFIED) unclassified else state.classifications[id]?.name },
+                        view.eventId?.let { state.events[it]?.name },
+                        type?.let { stringResource(if (it == MovementType.OUT) R.string.filter_out else R.string.filter_in) },
+                        stringResource(R.string.group_by) + " : " + grouping.map { stringResource(it.label) }.joinToString(" › "),
+                    ).joinToString(" · ")
+                    val active = listOf(view.classificationId != null, view.eventId != null, type != null, grouping != DEFAULT_GROUPING)
+                        .count { it }
+                    CollapsibleFilters(showFilters, { showFilters = !showFilters }, summary, active) {
+                        FilterBar(view, viewModel::setView, grouping = grouping, onToggleGrouping = viewModel::toggleGrouping,
+                            onResetGrouping = viewModel::resetGrouping)
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            val choices = listOf(null to R.string.filter_all_types, MovementType.IN to R.string.filter_in,
+                                MovementType.OUT to R.string.filter_out)
+                            choices.forEachIndexed { i, (t, label) ->
+                                SegmentedButton(selected = type == t, onClick = { viewModel.setType(t) },
+                                    shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                                    label = { Text(stringResource(label), maxLines = 1) })
+                            }
+                        }
+                    }
+                }
+                item { TotalsStrip(state.totals, state.count, money) }
+                if (state.loaded && state.count == 0) {
+                    item { EmptyState(stringResource(R.string.empty_filtered)) }
+                }
+                if (foldable.isNotEmpty()) {
+                    item(key = "fold") {
+                        val allOpen = foldable.all(::isOpen)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.groups_hint), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = {
+                                val keys = foldable.map { it.key }
+                                opened = if (allOpen) emptyList() else keys
+                                closed = if (allOpen) keys else emptyList()
+                            }) {
+                                Icon(if (allOpen) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(if (allOpen) R.string.collapse_all else R.string.expand_all))
+                            }
+                        }
+                    }
+                }
+                // One card per outermost group; inner levels nest inside it with a guide line per level.
+                state.groups.forEachIndexed { i, group ->
+                    item(key = group.key) {
+                        SectionCard(contentPadding = 10.dp) {
+                            GroupTree(group, emptyList(), first = true, isOpen = ::isOpen, toggle = ::toggle, money = money) { lines, ancestors ->
+                                lines.forEach { line ->
+                                    Nested(ancestors) {
+                                        MovementRow(
+                                            movement = line.movement,
+                                            classificationName = line.movement.classificationId?.let { state.classifications[it]?.name },
+                                            eventName = line.movement.eventId?.let { state.events[it]?.name },
+                                            onClick = { nav.editMovement(line.movement.id) },
+                                            balanceAfter = line.balanceAfter.takeIf { state.showBalance },
+                                            hidden = hidden,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -201,6 +233,7 @@ fun JournalScreen(
                 }
             }
         }
+        ScrollToTopButton(listState, Modifier.align(Alignment.BottomEnd).padding(16.dp))
     }
 }
 

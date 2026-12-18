@@ -1,6 +1,7 @@
 package com.caisse.vlm.ui.settings
 
 import androidx.compose.material3.Surface
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Science
 import androidx.activity.compose.LocalActivity
 import android.widget.Toast
@@ -82,7 +83,6 @@ fun SettingsScreen(nav: Nav, viewModel: SettingsViewModel = viewModel(factory = 
     ) {
         ScreenHeader(stringResource(R.string.tab_settings), subtitle = stringResource(R.string.settings_subtitle))
         AboutCard()
-        ThemeSection()
         SyncSection(viewModel, toast)
         SectionCard(title = stringResource(R.string.lists_title)) {
             LinkRow(Icons.Outlined.Category, stringResource(R.string.classifications), stringResource(R.string.classifications_help)) {
@@ -92,8 +92,11 @@ fun SettingsScreen(nav: Nav, viewModel: SettingsViewModel = viewModel(factory = 
             LinkRow(Icons.Outlined.Event, stringResource(R.string.events), stringResource(R.string.events_help)) { nav.events() }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             LinkRow(Icons.Outlined.Science, stringResource(R.string.simulations), stringResource(R.string.simulations_subtitle)) { nav.simulations() }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            LinkRow(Icons.Outlined.History, stringResource(R.string.history), stringResource(R.string.history_help)) { nav.history() }
         }
         LanguageSection()
+        ThemeSection()
     }
 }
 

@@ -138,4 +138,27 @@ test('simulations: each income and expense synced on its own, kept out of the ca
   assert.ok(log.includes('Concert 2027 : + Billets 150 × 5000 = 750000'));
 });
 
+test('renamed phone: its name is rewritten everywhere and sent to the other phones', () => {
+  const app = fresh();
+  const r1 = app.post({ ...A, since: 0, changes: [mv('m1', 1000, data)] });
+  app.post({ ...B, since: 0, changes: [mv('m2', 1100, { ...data, libelle: 'Dons' })] });
+  const seenByB = app.post({ ...B, since: 0, changes: [] }).rev;
+  // A renames itself, then syncs with no change.
+  const r2 = app.post({ ...A, deviceName: 'Trésorier', since: r1.rev, changes: [] });
+  assert.strictEqual(r2.devices['dev-a'], 'Trésorier');
+  assert.strictEqual(r2.devices['dev-b'], 'Téléphone B');
+  const t = app.sheets.mouvements.cells;
+  const col = t[0].indexOf('appareil');
+  assert.strictEqual(t.find((r) => r[0] === 'm1')[col], 'Trésorier');
+  assert.strictEqual(t.find((r) => r[0] === 'm2')[col], 'Téléphone B');
+  assert.ok(app.sheets.journal.cells.slice(1).filter((r) => r[2] === 'dev-a').every((r) => r[1] === 'Trésorier'));
+  assert.ok(app.sheets.journal.cells.slice(1).filter((r) => r[2] === 'dev-b').every((r) => r[1] === 'Téléphone B'));
+  // B receives m1 again, with the new name and the same version.
+  const got = app.post({ ...B, since: seenByB, changes: [] }).rows.mouvements;
+  assert.deepStrictEqual(got.map((x) => [x.uid, x.appareil, x.maj_ms]), [['m1', 'Trésorier', 1000]]);
+  // Nothing more to send once the name is known.
+  const again = app.post({ ...A, deviceName: 'Trésorier', since: r2.rev, changes: [] });
+  assert.strictEqual(again.rev, r2.rev);
+});
+
 console.log(`\n${n} tests passed`);
